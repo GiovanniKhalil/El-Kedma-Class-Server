@@ -1,0 +1,615 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ------------------------------------------------------------------
+    // Global Default-Deny Safety Net
+    // ------------------------------------------------------------------
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Phase 3: Reusable Hardened Helpers
+    // ------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'jovanni.ayman@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerified() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isMember() {
+      return isVerified() &&
+        exists(/databases/$(database)/documents/members/$(request.auth.uid));
+    }
+
+    function memberData() {
+      return get(/databases/$(database)/documents/members/$(request.auth.uid)).data;
+    }
+
+    function isServantMember() {
+      return isMember() &&
+        memberData().role in ['servant', 'assistant_head', 'head_servant'];
+    }
+
+    function isStudentMember(studentId) {
+      return isMember() &&
+        memberData().role == 'student' &&
+        memberData().linkedEntityId == studentId;
+    }
+
+    function isLinkedEntityOwner(entityId) {
+      return isMember() &&
+        memberData().linkedEntityId == entityId;
+    }
+
+    function isValidId(id) {
+      return id is string &&
+        id.size() >= 1 &&
+        id.size() <= 128 &&
+        id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isDocOwner(data) {
+      return isVerified() && data.ownerUid == request.auth.uid;
+    }
+
+    function hasValidTimestampsOnCreate() {
+      return incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+    }
+
+    function hasImmutableOwnerAndTimestamps() {
+      return incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+    }
+
+    // ------------------------------------------------------------------
+    // Entity Validation Blueprints (Anti-Update-Gap)
+    // ------------------------------------------------------------------
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'name', 'ownerUid', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'name', 'ownerUid', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        isBoundedString(data.email, 3, 150) &&
+        isBoundedString(data.name, 1, 120) &&
+        isValidId(data.ownerUid);
+    }
+
+    function isValidMemberAccess(data) {
+      return data.keys().hasAll([
+          'uid', 'email', 'name', 'role', 'linkedEntityId',
+          'ownerUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'email', 'name', 'role', 'linkedEntityId',
+          'ownerUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        isBoundedString(data.email, 3, 150) &&
+        isBoundedString(data.name, 1, 120) &&
+        data.role in ['student', 'servant', 'assistant_head', 'head_servant'] &&
+        isBoundedString(data.linkedEntityId, 0, 128) &&
+        isValidId(data.ownerUid);
+    }
+
+    function isValidStudent(data) {
+      return data.keys().hasAll([
+          'id', 'ownerUid', 'name', 'grade', 'academicYear', 'gender',
+          'className', 'birthDate', 'age', 'avatarUrl', 'parentPhone',
+          'motherPhone', 'address', 'deaconOrChoir', 'baptismDate',
+          'servantInCharge', 'healthNotes', 'spiritualNotes', 'totalPoints',
+          'grades', 'pointsHistory', 'recentAttendance', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerUid', 'name', 'grade', 'academicYear', 'gender',
+          'className', 'birthDate', 'age', 'avatarUrl', 'parentPhone',
+          'motherPhone', 'address', 'deaconOrChoir', 'baptismDate',
+          'servantInCharge', 'healthNotes', 'spiritualNotes', 'totalPoints',
+          'grades', 'pointsHistory', 'recentAttendance', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.ownerUid) &&
+        isBoundedString(data.name, 1, 120) &&
+        data.grade in ['first_primary', 'second_primary'] &&
+        isBoundedString(data.academicYear, 1, 80) &&
+        data.gender in ['boy', 'girl'] &&
+        isBoundedString(data.className, 1, 120) &&
+        isBoundedString(data.birthDate, 0, 20) &&
+        data.age is number && data.age >= 3 && data.age <= 20 &&
+        isBoundedString(data.avatarUrl, 0, 50000) &&
+        isBoundedString(data.parentPhone, 6, 25) &&
+        isBoundedString(data.motherPhone, 0, 25) &&
+        isBoundedString(data.address, 0, 250) &&
+        data.deaconOrChoir in ['شماس', 'كورال', 'شماس وكورال', 'لا يوجد'] &&
+        isBoundedString(data.baptismDate, 0, 120) &&
+        isBoundedString(data.servantInCharge, 0, 120) &&
+        isBoundedString(data.healthNotes, 0, 500) &&
+        isBoundedString(data.spiritualNotes, 0, 500) &&
+        data.totalPoints is number && data.totalPoints >= 0 && data.totalPoints <= 1000000 &&
+        data.grades is map &&
+        data.grades.keys().hasAll(['memoryVerse', 'bibleQuiz', 'behavior', 'activities', 'attendanceRate']) &&
+        data.grades.keys().hasOnly(['memoryVerse', 'bibleQuiz', 'behavior', 'activities', 'attendanceRate']) &&
+        data.pointsHistory is list && data.pointsHistory.size() <= 200 &&
+        (data.pointsHistory.size() == 0 || data.pointsHistory[0] is map) &&
+        data.recentAttendance is list && data.recentAttendance.size() <= 200 &&
+        (data.recentAttendance.size() == 0 || data.recentAttendance[0] is map);
+    }
+
+    function isValidServant(data) {
+      return data.keys().hasAll([
+          'id', 'ownerUid', 'name', 'role', 'title', 'assignedGrade',
+          'phone', 'email', 'avatarUrl', 'jobOrCollege',
+          'confessionFather', 'address', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerUid', 'name', 'role', 'title', 'assignedGrade',
+          'phone', 'email', 'avatarUrl', 'jobOrCollege',
+          'confessionFather', 'address', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.ownerUid) &&
+        isBoundedString(data.name, 1, 120) &&
+        data.role in ['servant', 'assistant_head', 'head_servant'] &&
+        isBoundedString(data.title, 1, 140) &&
+        data.assignedGrade in ['first_primary', 'second_primary', 'both'] &&
+        isBoundedString(data.phone, 6, 25) &&
+        isBoundedString(data.email, 0, 150) &&
+        isBoundedString(data.avatarUrl, 0, 50000) &&
+        isBoundedString(data.jobOrCollege, 0, 200) &&
+        isBoundedString(data.confessionFather, 0, 120) &&
+        isBoundedString(data.address, 0, 250);
+    }
+
+    function isValidUserAccount(data) {
+      return data.keys().hasAll([
+          'id', 'ownerUid', 'userType', 'name', 'role', 'username',
+          'passwordHash', 'isTemporaryPassword', 'mustChangePassword',
+          'registeredPhone', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerUid', 'userType', 'name', 'role', 'username',
+          'passwordHash', 'isTemporaryPassword', 'mustChangePassword',
+          'registeredPhone', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.ownerUid) &&
+        data.userType in ['servant', 'student'] &&
+        isBoundedString(data.name, 1, 120) &&
+        data.role in ['student', 'servant', 'assistant_head', 'head_servant'] &&
+        isBoundedString(data.username, 2, 80) &&
+        data.username.matches('^[a-zA-Z0-9._\\-]+$') &&
+        isBoundedString(data.passwordHash, 32, 200) &&
+        data.isTemporaryPassword is bool &&
+        data.mustChangePassword is bool &&
+        isBoundedString(data.registeredPhone, 0, 25);
+    }
+
+    function isValidMonthlySchedule(data) {
+      return data.keys().hasAll([
+          'id', 'ownerUid', 'monthName', 'targetGrade', 'weeks',
+          'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerUid', 'monthName', 'targetGrade', 'weeks',
+          'updatedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.ownerUid) &&
+        isBoundedString(data.monthName, 1, 80) &&
+        data.targetGrade in ['first_primary', 'second_primary', 'both'] &&
+        data.weeks is list && data.weeks.size() <= 20 &&
+        (data.weeks.size() == 0 || data.weeks[0] is map) &&
+        isBoundedString(data.updatedBy, 1, 120);
+    }
+
+    function isValidMonthlyVisitationSchedule(data) {
+      return data.keys().hasAll([
+          'id', 'ownerUid', 'monthName', 'weeks', 'updatedBy',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerUid', 'monthName', 'weeks', 'updatedBy',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.ownerUid) &&
+        isBoundedString(data.monthName, 1, 80) &&
+        data.weeks is list && data.weeks.size() <= 20 &&
+        (data.weeks.size() == 0 || data.weeks[0] is map) &&
+        isBoundedString(data.updatedBy, 1, 120);
+    }
+
+    function isValidAnnouncement(data) {
+      return data.keys().hasAll([
+          'id', 'ownerUid', 'title', 'content', 'date', 'authorName',
+          'authorRole', 'targetAudience', 'isImportant', 'tag',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerUid', 'title', 'content', 'date', 'authorName',
+          'authorRole', 'targetAudience', 'isImportant', 'tag',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.ownerUid) &&
+        isBoundedString(data.title, 1, 200) &&
+        isBoundedString(data.content, 1, 2000) &&
+        isBoundedString(data.date, 1, 30) &&
+        isBoundedString(data.authorName, 1, 120) &&
+        isBoundedString(data.authorRole, 0, 80) &&
+        data.targetAudience in ['all', 'students_only', 'servants_only'] &&
+        data.isImportant is bool &&
+        isBoundedString(data.tag, 0, 60);
+    }
+
+    function isValidChangeRequest(data) {
+      return data.keys().hasAll([
+          'id', 'ownerUid', 'studentId', 'studentName', 'fieldToChange',
+          'oldValue', 'requestedValue', 'description', 'requestedAt',
+          'status', 'reviewedBy', 'reviewedAt', 'reviewNotes',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerUid', 'studentId', 'studentName', 'fieldToChange',
+          'oldValue', 'requestedValue', 'description', 'requestedAt',
+          'status', 'reviewedBy', 'reviewedAt', 'reviewNotes',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.ownerUid) &&
+        isValidId(data.studentId) &&
+        isBoundedString(data.studentName, 1, 120) &&
+        isBoundedString(data.fieldToChange, 1, 100) &&
+        isBoundedString(data.oldValue, 0, 300) &&
+        isBoundedString(data.requestedValue, 1, 300) &&
+        isBoundedString(data.description, 1, 1000) &&
+        isBoundedString(data.requestedAt, 1, 40) &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        isBoundedString(data.reviewedBy, 0, 120) &&
+        isBoundedString(data.reviewedAt, 0, 40) &&
+        isBoundedString(data.reviewNotes, 0, 500);
+    }
+
+    function isValidServantLog(data) {
+      return data.keys().hasAll([
+          'id', 'ownerUid', 'servantId', 'servantName', 'changedField',
+          'oldValue', 'newValue', 'timestamp', 'isReadByHead',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerUid', 'servantId', 'servantName', 'changedField',
+          'oldValue', 'newValue', 'timestamp', 'isReadByHead',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.ownerUid) &&
+        isValidId(data.servantId) &&
+        isBoundedString(data.servantName, 1, 120) &&
+        isBoundedString(data.changedField, 1, 100) &&
+        isBoundedString(data.oldValue, 0, 300) &&
+        isBoundedString(data.newValue, 0, 300) &&
+        isBoundedString(data.timestamp, 1, 40) &&
+        data.isReadByHead is bool;
+    }
+
+    // ------------------------------------------------------------------
+    // Connection Health Check Document
+    // ------------------------------------------------------------------
+    match /test/{docId} {
+      allow get: if isSignedIn() && isValidId(docId);
+    }
+
+    // ------------------------------------------------------------------
+    // Admins Registry
+    // ------------------------------------------------------------------
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list: if isBootstrappedAdmin();
+      allow create: if isAdmin() &&
+        isValidId(adminId) &&
+        isValidAdminUser(incoming()) &&
+        incoming().uid == adminId &&
+        incoming().ownerUid == request.auth.uid &&
+        hasValidTimestampsOnCreate();
+      allow update: if isAdmin() &&
+        isValidId(adminId) &&
+        isValidAdminUser(incoming()) &&
+        hasImmutableOwnerAndTimestamps() &&
+        incoming().uid == existing().uid &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'name', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(adminId);
+    }
+
+    // ------------------------------------------------------------------
+    // Role-Based Member Bindings (Admin-Assigned Only - Zero Self-Escalation)
+    // ------------------------------------------------------------------
+    match /members/{memberId} {
+      allow get: if isValidId(memberId) && (isOwner(memberId) || isAdmin());
+      allow list: if isBootstrappedAdmin() || isDocOwner(existing());
+      allow create: if isAdmin() &&
+        isValidId(memberId) &&
+        isValidMemberAccess(incoming()) &&
+        incoming().uid == memberId &&
+        incoming().ownerUid == request.auth.uid &&
+        hasValidTimestampsOnCreate();
+      allow update: if isAdmin() &&
+        isValidId(memberId) &&
+        isValidMemberAccess(incoming()) &&
+        hasImmutableOwnerAndTimestamps() &&
+        incoming().uid == existing().uid &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'email', 'name', 'role', 'linkedEntityId', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(memberId);
+    }
+
+    // ------------------------------------------------------------------
+    // Students Collection (Contains PII -> Admin, Owner, Servant, or Self Student)
+    // ------------------------------------------------------------------
+    match /students/{studentId} {
+      allow get: if isValidId(studentId) && (
+        isAdmin() ||
+        isDocOwner(existing()) ||
+        isServantMember() ||
+        isStudentMember(studentId)
+      );
+      allow list: if isBootstrappedAdmin() || isDocOwner(existing());
+      allow create: if isVerified() &&
+        isValidId(studentId) &&
+        isValidStudent(incoming()) &&
+        incoming().id == studentId &&
+        incoming().ownerUid == request.auth.uid &&
+        hasValidTimestampsOnCreate() &&
+        (isAdmin() || isServantMember());
+      allow update: if isVerified() &&
+        isValidId(studentId) &&
+        isValidStudent(incoming()) &&
+        hasImmutableOwnerAndTimestamps() &&
+        incoming().id == existing().id && (
+          isAdmin() ||
+          (
+            (isDocOwner(existing()) || isServantMember()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'totalPoints', 'pointsHistory', 'recentAttendance', 'grades',
+              'parentPhone', 'motherPhone', 'address', 'healthNotes',
+              'spiritualNotes', 'servantInCharge', 'className', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if (isAdmin() || isServantMember()) && isValidId(studentId);
+    }
+
+    // ------------------------------------------------------------------
+    // Servants Collection (Contains PII -> Admin, Owner, or Verified Servant)
+    // ------------------------------------------------------------------
+    match /servants/{servantId} {
+      allow get: if isValidId(servantId) && (
+        isAdmin() ||
+        isDocOwner(existing()) ||
+        isServantMember()
+      );
+      allow list: if isBootstrappedAdmin() || isDocOwner(existing());
+      allow create: if isAdmin() &&
+        isValidId(servantId) &&
+        isValidServant(incoming()) &&
+        incoming().id == servantId &&
+        incoming().ownerUid == request.auth.uid &&
+        hasValidTimestampsOnCreate();
+      allow update: if isVerified() &&
+        isValidId(servantId) &&
+        isValidServant(incoming()) &&
+        hasImmutableOwnerAndTimestamps() &&
+        incoming().id == existing().id && (
+          isAdmin() ||
+          (
+            (isDocOwner(existing()) || isLinkedEntityOwner(servantId)) &&
+            incoming().role == existing().role &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'phone', 'email', 'address', 'jobOrCollege', 'confessionFather', 'avatarUrl', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(servantId);
+    }
+
+    // ------------------------------------------------------------------
+    // User Accounts Collection (Hashed Secrets + PII -> Admin, Owner, or Linked Self)
+    // ------------------------------------------------------------------
+    match /accounts/{accountId} {
+      allow get: if isValidId(accountId) && (
+        isAdmin() ||
+        isDocOwner(existing()) ||
+        isLinkedEntityOwner(accountId)
+      );
+      allow list: if isBootstrappedAdmin() || isDocOwner(existing());
+      allow create: if isAdmin() &&
+        isValidId(accountId) &&
+        isValidUserAccount(incoming()) &&
+        incoming().id == accountId &&
+        incoming().ownerUid == request.auth.uid &&
+        hasValidTimestampsOnCreate();
+      allow update: if isVerified() &&
+        isValidId(accountId) &&
+        isValidUserAccount(incoming()) &&
+        hasImmutableOwnerAndTimestamps() &&
+        incoming().id == existing().id && (
+          isAdmin() ||
+          (
+            (isDocOwner(existing()) || isLinkedEntityOwner(accountId)) &&
+            incoming().userType == existing().userType &&
+            incoming().role == existing().role &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'passwordHash', 'isTemporaryPassword', 'mustChangePassword', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(accountId);
+    }
+
+    // ------------------------------------------------------------------
+    // Monthly Schedules Collection
+    // ------------------------------------------------------------------
+    match /schedules/{scheduleId} {
+      allow get: if isValidId(scheduleId) && (isAdmin() || isDocOwner(existing()) || isMember());
+      allow list: if isBootstrappedAdmin() || isDocOwner(existing());
+      allow create: if isAdmin() &&
+        isValidId(scheduleId) &&
+        isValidMonthlySchedule(incoming()) &&
+        incoming().id == scheduleId &&
+        incoming().ownerUid == request.auth.uid &&
+        hasValidTimestampsOnCreate();
+      allow update: if isAdmin() &&
+        isValidId(scheduleId) &&
+        isValidMonthlySchedule(incoming()) &&
+        hasImmutableOwnerAndTimestamps() &&
+        incoming().id == existing().id &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'monthName', 'targetGrade', 'weeks', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(scheduleId);
+    }
+
+    // ------------------------------------------------------------------
+    // Monthly Visitation Schedules Collection
+    // ------------------------------------------------------------------
+    match /visitationSchedules/{visitationId} {
+      allow get: if isValidId(visitationId) && (isAdmin() || isDocOwner(existing()) || isServantMember());
+      allow list: if isBootstrappedAdmin() || isDocOwner(existing());
+      allow create: if isAdmin() &&
+        isValidId(visitationId) &&
+        isValidMonthlyVisitationSchedule(incoming()) &&
+        incoming().id == visitationId &&
+        incoming().ownerUid == request.auth.uid &&
+        hasValidTimestampsOnCreate();
+      allow update: if isVerified() &&
+        isValidId(visitationId) &&
+        isValidMonthlyVisitationSchedule(incoming()) &&
+        hasImmutableOwnerAndTimestamps() &&
+        incoming().id == existing().id && (
+          isAdmin() ||
+          ((isDocOwner(existing()) || isServantMember()) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'weeks', 'updatedBy', 'updatedAt'
+          ]))
+        );
+      allow delete: if isAdmin() && isValidId(visitationId);
+    }
+
+    // ------------------------------------------------------------------
+    // Announcements Collection
+    // ------------------------------------------------------------------
+    match /announcements/{announcementId} {
+      allow get: if isValidId(announcementId) && (isAdmin() || isDocOwner(existing()) || isMember());
+      allow list: if isBootstrappedAdmin() || isDocOwner(existing());
+      allow create: if isAdmin() &&
+        isValidId(announcementId) &&
+        isValidAnnouncement(incoming()) &&
+        incoming().id == announcementId &&
+        incoming().ownerUid == request.auth.uid &&
+        hasValidTimestampsOnCreate();
+      allow update: if isAdmin() &&
+        isValidId(announcementId) &&
+        isValidAnnouncement(incoming()) &&
+        hasImmutableOwnerAndTimestamps() &&
+        incoming().id == existing().id &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'content', 'targetAudience', 'isImportant', 'tag', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(announcementId);
+    }
+
+    // ------------------------------------------------------------------
+    // Student Data Change Requests (With Terminal State Locking)
+    // ------------------------------------------------------------------
+    match /changeRequests/{requestId} {
+      allow get: if isValidId(requestId) && (
+        isAdmin() ||
+        isDocOwner(existing()) ||
+        isServantMember() ||
+        isStudentMember(existing().studentId)
+      );
+      allow list: if isBootstrappedAdmin() || isDocOwner(existing());
+      allow create: if isVerified() &&
+        isValidId(requestId) &&
+        isValidChangeRequest(incoming()) &&
+        incoming().id == requestId &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().status == 'pending' &&
+        hasValidTimestampsOnCreate() &&
+        (isAdmin() || isStudentMember(incoming().studentId)) &&
+        exists(/databases/$(database)/documents/students/$(incoming().studentId));
+      allow update: if isVerified() &&
+        isValidId(requestId) &&
+        isValidChangeRequest(incoming()) &&
+        hasImmutableOwnerAndTimestamps() &&
+        incoming().id == existing().id &&
+        incoming().studentId == existing().studentId && (
+          isAdmin() ||
+          (
+            (isDocOwner(existing()) || isStudentMember(existing().studentId)) &&
+            existing().status == 'pending' &&
+            incoming().status == 'pending' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'requestedValue', 'description', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(requestId);
+    }
+
+    // ------------------------------------------------------------------
+    // Servant Profile Change Audit Logs
+    // ------------------------------------------------------------------
+    match /servantLogs/{logId} {
+      allow get: if isValidId(logId) && (isAdmin() || isDocOwner(existing()));
+      allow list: if isBootstrappedAdmin() || isDocOwner(existing());
+      allow create: if isVerified() &&
+        isValidId(logId) &&
+        isValidServantLog(incoming()) &&
+        incoming().id == logId &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().isReadByHead == false &&
+        hasValidTimestampsOnCreate() &&
+        (isAdmin() || isServantMember()) &&
+        exists(/databases/$(database)/documents/servants/$(incoming().servantId));
+      allow update: if isAdmin() &&
+        isValidId(logId) &&
+        isValidServantLog(incoming()) &&
+        hasImmutableOwnerAndTimestamps() &&
+        incoming().id == existing().id &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['isReadByHead', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(logId);
+    }
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "students": [],
+  "servants": [
+    {
+      "id": "srv-1",
+      "name": "أ/ أمير فريد نصرالله",
+      "role": "head_servant",
+      "title": "خادم بأسرة الملاك ميخائيل (أمين الفصل)",
+      "assignedGrade": "both",
+      "phone": "01200001111",
+      "email": "amir.farid@church.eg",
+      "avatarUrl": "",
+      "jobOrCollege": "مهندس استشاري ومحاضر معهد الرعاية",
+      "confessionFather": "القمص متى مرقس",
+      "address": "شارع جزيرة بدران، شبرا",
+      "serviceYears": 14
+    }
+  ],
+  "accounts": [
+    {
+      "id": "srv-1",
+      "userType": "servant",
+      "name": "أ/ أمير فريد نصرالله",
+      "role": "head_servant",
+      "username": "admin",
+      "password": "••••••••",
+      "isTemporaryPassword": false,
+      "temporaryPasswordString": "Amir@2026",
+      "mustChangePassword": false,
+      "registeredPhone": "01200001111",
+      "createdAt": "2026-09-01T10:00:00.000Z",
+      "updatedAt": "2026-11-15T12:31:02.090Z",
+      "passwordHash": "sha256:9933895fc6a65a736e71c47e:c8597dbf676ded03b1f7e1008b7bddbf87d188094d5916ab5e0968310923ef26"
+    }
+  ],
+  "announcements": [],
+  "changeRequests": [],
+  "servantLogs": [],
+  "schedules": [],
+  "visitationSchedules": []
+}

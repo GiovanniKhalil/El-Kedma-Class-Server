@@ -1,0 +1,202 @@
+import {
+  Announcement,
+  DataChangeRequest,
+  MonthlySchedule,
+  MonthlyVisitationSchedule,
+  Servant,
+  ServantChangeLog,
+  Student,
+  UserAccount,
+} from '../types';
+import { hashPasswordSync } from '../utils/cryptoHelper';
+
+export const COLLECTIONS = {
+  ADMINS: 'admins',
+  MEMBERS: 'members',
+  STUDENTS: 'students',
+  SERVANTS: 'servants',
+  ACCOUNTS: 'accounts',
+  SCHEDULES: 'schedules',
+  VISITATION_SCHEDULES: 'visitationSchedules',
+  ANNOUNCEMENTS: 'announcements',
+  CHANGE_REQUESTS: 'changeRequests',
+  SERVANT_LOGS: 'servantLogs',
+} as const;
+
+const ID_REGEX = /^[a-zA-Z0-9_\-]+$/;
+const USERNAME_REGEX = /^[a-zA-Z0-9._\-]+$/;
+
+export function sanitizeId(rawId: string, fallbackPrefix = 'doc'): string {
+  const cleaned = rawId.trim().replace(/[^a-zA-Z0-9_\-]/g, '-').slice(0, 128);
+  if (!cleaned || !ID_REGEX.test(cleaned)) {
+    return `${fallbackPrefix}-${Date.now()}`;
+  }
+  return cleaned;
+}
+
+export function clampStr(val: unknown, maxLen: number, fallback = ''): string {
+  const s = typeof val === 'string' ? val.trim() : '';
+  return (s || fallback).slice(0, maxLen);
+}
+
+export function sanitizeUsername(raw: string, fallbackId: string): string {
+  const cleaned = raw.trim().toLowerCase().replace(/[^a-zA-Z0-9._\-]/g, '.').slice(0, 80);
+  if (cleaned.length >= 2 && USERNAME_REGEX.test(cleaned)) return cleaned;
+  return `user.${sanitizeId(fallbackId, 'u').slice(0, 20)}`;
+}
+
+function sanitizeRequiredPhone(raw: unknown, fallback = '01000000000'): string {
+  const cleaned = clampStr(raw, 25, fallback);
+  return cleaned.length >= 6 ? cleaned : fallback;
+}
+
+export function toFirestoreStudent(student: Student, ownerUid: string) {
+  return {
+    id: sanitizeId(student.id, 'std'),
+    ownerUid: sanitizeId(ownerUid, 'uid'),
+    name: clampStr(student.name, 120, 'مخدوم'),
+    grade: student.grade === 'second_primary' ? 'second_primary' : 'first_primary',
+    academicYear: clampStr(student.academicYear, 80, 'السنة الأولى (أولى ابتدائي)'),
+    gender: student.gender === 'girl' ? 'girl' : 'boy',
+    className: clampStr(student.className, 120, 'فصل الملاك ميخائيل'),
+    birthDate: clampStr(student.birthDate, 20, ''),
+    age: Math.min(20, Math.max(3, Number(student.age) || 7)),
+    avatarUrl: clampStr(student.avatarUrl, 50000, ''),
+    parentPhone: sanitizeRequiredPhone(student.parentPhone),
+    motherPhone: clampStr(student.motherPhone, 25, ''),
+    address: clampStr(student.address, 250, ''),
+    deaconOrChoir: ['شماس', 'كورال', 'شماس وكورال', 'لا يوجد'].includes(student.deaconOrChoir)
+      ? student.deaconOrChoir
+      : 'لا يوجد',
+    baptismDate: clampStr(student.baptismDate, 120, ''),
+    servantInCharge: clampStr(student.servantInCharge, 120, ''),
+    healthNotes: clampStr(student.healthNotes, 500, ''),
+    spiritualNotes: clampStr(student.spiritualNotes, 500, ''),
+    totalPoints: Math.min(1000000, Math.max(0, Number(student.totalPoints) || 0)),
+    grades: {
+      memoryVerse: Number(student.grades?.memoryVerse ?? 0),
+      bibleQuiz: Number(student.grades?.bibleQuiz ?? 0),
+      behavior: Number(student.grades?.behavior ?? 0),
+      activities: Number(student.grades?.activities ?? 0),
+      attendanceRate: Number(student.grades?.attendanceRate ?? 0),
+    },
+    pointsHistory: Array.isArray(student.pointsHistory) ? student.pointsHistory.slice(0, 200) : [],
+    recentAttendance: Array.isArray(student.recentAttendance) ? student.recentAttendance.slice(0, 200) : [],
+  };
+}
+
+export function toFirestoreServant(servant: Servant, ownerUid: string) {
+  return {
+    id: sanitizeId(servant.id, 'srv'),
+    ownerUid: sanitizeId(ownerUid, 'uid'),
+    name: clampStr(servant.name, 120, 'خادم'),
+    role: ['servant', 'assistant_head', 'head_servant'].includes(servant.role)
+      ? servant.role
+      : 'servant',
+    title: clampStr(servant.title, 140, 'خادم بالأسرة'),
+    assignedGrade: ['first_primary', 'second_primary', 'both'].includes(servant.assignedGrade)
+      ? servant.assignedGrade
+      : 'both',
+    phone: sanitizeRequiredPhone(servant.phone),
+    email: clampStr(servant.email || '', 150, ''),
+    avatarUrl: clampStr(servant.avatarUrl, 50000, ''),
+    jobOrCollege: clampStr(servant.jobOrCollege, 200, ''),
+    confessionFather: clampStr(servant.confessionFather, 120, ''),
+    address: clampStr(servant.address, 250, ''),
+  };
+}
+
+export function toFirestoreAccount(account: UserAccount, ownerUid: string) {
+  const id = sanitizeId(account.id, 'acc');
+  const passwordHash =
+    account.passwordHash && account.passwordHash.length >= 32
+      ? clampStr(account.passwordHash, 200)
+      : hashPasswordSync(account.password || 'Mikhail@2026', id);
+
+  return {
+    id,
+    ownerUid: sanitizeId(ownerUid, 'uid'),
+    userType: account.userType === 'servant' ? 'servant' : 'student',
+    name: clampStr(account.name, 120, 'مستخدم'),
+    role: ['student', 'servant', 'assistant_head', 'head_servant'].includes(account.role)
+      ? account.role
+      : 'student',
+    username: sanitizeUsername(account.username, id),
+    passwordHash,
+    isTemporaryPassword: Boolean(account.isTemporaryPassword),
+    mustChangePassword: Boolean(account.mustChangePassword),
+    registeredPhone: clampStr(account.registeredPhone, 25, ''),
+  };
+}
+
+export function toFirestoreSchedule(schedule: MonthlySchedule, ownerUid: string) {
+  return {
+    id: sanitizeId(schedule.id, 'sch'),
+    ownerUid: sanitizeId(ownerUid, 'uid'),
+    monthName: clampStr(schedule.monthName, 80, 'الجدول الشهري'),
+    targetGrade: ['first_primary', 'second_primary', 'both'].includes(schedule.targetGrade)
+      ? schedule.targetGrade
+      : 'both',
+    weeks: Array.isArray(schedule.weeks) ? schedule.weeks.slice(0, 20) : [],
+    updatedBy: clampStr(schedule.updatedBy, 120, 'أمين الفصل'),
+  };
+}
+
+export function toFirestoreVisitationSchedule(schedule: MonthlyVisitationSchedule, ownerUid: string) {
+  return {
+    id: sanitizeId(schedule.id, 'vis'),
+    ownerUid: sanitizeId(ownerUid, 'uid'),
+    monthName: clampStr(schedule.monthName, 80, 'جدول الافتقاد'),
+    weeks: Array.isArray(schedule.weeks) ? schedule.weeks.slice(0, 20) : [],
+    updatedBy: clampStr(schedule.updatedBy, 120, 'أمين الفصل'),
+  };
+}
+
+export function toFirestoreAnnouncement(announcement: Announcement, ownerUid: string) {
+  return {
+    id: sanitizeId(announcement.id, 'ann'),
+    ownerUid: sanitizeId(ownerUid, 'uid'),
+    title: clampStr(announcement.title, 200, 'إعلان'),
+    content: clampStr(announcement.content, 2000, ''),
+    date: clampStr(announcement.date, 30, new Date().toISOString().split('T')[0]),
+    authorName: clampStr(announcement.authorName, 120, 'أمانة الخدمة'),
+    authorRole: clampStr(announcement.authorRole, 80, 'خادم'),
+    targetAudience: ['all', 'students_only', 'servants_only'].includes(announcement.targetAudience)
+      ? announcement.targetAudience
+      : 'all',
+    isImportant: Boolean(announcement.isImportant),
+    tag: clampStr(announcement.tag || '', 60, ''),
+  };
+}
+
+export function toFirestoreChangeRequest(req: DataChangeRequest, ownerUid: string) {
+  return {
+    id: sanitizeId(req.id, 'req'),
+    ownerUid: sanitizeId(ownerUid, 'uid'),
+    studentId: sanitizeId(req.studentId, 'std'),
+    studentName: clampStr(req.studentName, 120, 'مخدوم'),
+    fieldToChange: clampStr(req.fieldToChange, 100, ''),
+    oldValue: clampStr(req.oldValue, 300, ''),
+    requestedValue: clampStr(req.requestedValue, 300, '-'),
+    description: clampStr(req.description, 1000, '-'),
+    requestedAt: clampStr(req.requestedAt, 40, ''),
+    status: ['pending', 'approved', 'rejected'].includes(req.status) ? req.status : 'pending',
+    reviewedBy: clampStr(req.reviewedBy || '', 120, ''),
+    reviewedAt: clampStr(req.reviewedAt || '', 40, ''),
+    reviewNotes: clampStr(req.reviewNotes || '', 500, ''),
+  };
+}
+
+export function toFirestoreServantLog(log: ServantChangeLog, ownerUid: string) {
+  return {
+    id: sanitizeId(log.id, 'slog'),
+    ownerUid: sanitizeId(ownerUid, 'uid'),
+    servantId: sanitizeId(log.servantId, 'srv'),
+    servantName: clampStr(log.servantName, 120, 'خادم'),
+    changedField: clampStr(log.changedField, 100, ''),
+    oldValue: clampStr(log.oldValue, 300, ''),
+    newValue: clampStr(log.newValue, 300, ''),
+    timestamp: clampStr(log.timestamp, 40, ''),
+    isReadByHead: Boolean(log.isReadByHead),
+  };
+}

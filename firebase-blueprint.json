@@ -1,0 +1,747 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "مسؤول معتمد في الخدمة (أمين الفصل أو مساعد أمين الفصل)",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 150
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "name", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "بيانات المخدوم في أسرة أولى وثانية ابتدائي",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "grade": {
+          "type": "string",
+          "enum": ["first_primary", "second_primary"],
+          "maxLength": 30
+        },
+        "academicYear": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "gender": {
+          "type": "string",
+          "enum": ["boy", "girl"],
+          "maxLength": 10
+        },
+        "className": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "birthDate": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "age": {
+          "type": "number"
+        },
+        "avatarUrl": {
+          "type": "string",
+          "maxLength": 50000
+        },
+        "parentPhone": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 25
+        },
+        "motherPhone": {
+          "type": "string",
+          "maxLength": 25
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 250
+        },
+        "deaconOrChoir": {
+          "type": "string",
+          "enum": ["شماس", "كورال", "شماس وكورال", "لا يوجد"],
+          "maxLength": 30
+        },
+        "baptismDate": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "servantInCharge": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "healthNotes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "spiritualNotes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "totalPoints": {
+          "type": "number"
+        },
+        "grades": {
+          "type": "object"
+        },
+        "pointsHistory": {
+          "type": "array"
+        },
+        "recentAttendance": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerUid",
+        "name",
+        "grade",
+        "academicYear",
+        "gender",
+        "className",
+        "birthDate",
+        "age",
+        "parentPhone",
+        "totalPoints",
+        "grades",
+        "pointsHistory",
+        "recentAttendance",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Servant": {
+      "title": "Servant",
+      "description": "بيانات خادم الأسرة",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["servant", "assistant_head", "head_servant"],
+          "maxLength": 30
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "assignedGrade": {
+          "type": "string",
+          "enum": ["first_primary", "second_primary", "both"],
+          "maxLength": 30
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 25
+        },
+        "email": {
+          "type": "string",
+          "maxLength": 150
+        },
+        "avatarUrl": {
+          "type": "string",
+          "maxLength": 50000
+        },
+        "jobOrCollege": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "confessionFather": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "address": {
+          "type": "string",
+          "maxLength": 250
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerUid",
+        "name",
+        "role",
+        "title",
+        "assignedGrade",
+        "phone",
+        "jobOrCollege",
+        "confessionFather",
+        "address",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "حساب دخول مشفر كلمة المرور بدون قيود أجهزة",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userType": {
+          "type": "string",
+          "enum": ["servant", "student"],
+          "maxLength": 20
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["student", "servant", "assistant_head", "head_servant"],
+          "maxLength": 30
+        },
+        "username": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9._\\-]+$"
+        },
+        "passwordHash": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 200
+        },
+        "isTemporaryPassword": {
+          "type": "boolean"
+        },
+        "mustChangePassword": {
+          "type": "boolean"
+        },
+        "registeredPhone": {
+          "type": "string",
+          "maxLength": 25
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerUid",
+        "userType",
+        "name",
+        "role",
+        "username",
+        "passwordHash",
+        "isTemporaryPassword",
+        "mustChangePassword",
+        "registeredPhone",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MonthlySchedule": {
+      "title": "MonthlySchedule",
+      "description": "جدول الخدمة الشهري بفقرات اختيارية ومؤرخ بالحذف التلقائي",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "monthName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "targetGrade": {
+          "type": "string",
+          "enum": ["first_primary", "second_primary", "both"],
+          "maxLength": 30
+        },
+        "weeks": {
+          "type": "array"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerUid", "monthName", "targetGrade", "weeks", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "MonthlyVisitationSchedule": {
+      "title": "MonthlyVisitationSchedule",
+      "description": "جدول الافتقاد والمتابعة الأسبوعي",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "monthName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "weeks": {
+          "type": "array"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerUid", "monthName", "weeks", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "إعلان أو تنبيه داخل الأسرة",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "authorRole": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "targetAudience": {
+          "type": "string",
+          "enum": ["all", "students_only", "servants_only"],
+          "maxLength": 30
+        },
+        "isImportant": {
+          "type": "boolean"
+        },
+        "tag": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerUid",
+        "title",
+        "content",
+        "date",
+        "authorName",
+        "authorRole",
+        "targetAudience",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DataChangeRequest": {
+      "title": "DataChangeRequest",
+      "description": "طلب تعديل بيانات مخدوم يخضع لمراجعة أمين الفصل",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "fieldToChange": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "oldValue": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "requestedValue": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "requestedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"],
+          "maxLength": 20
+        },
+        "reviewedBy": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "reviewedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "reviewNotes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerUid",
+        "studentId",
+        "studentName",
+        "fieldToChange",
+        "oldValue",
+        "requestedValue",
+        "description",
+        "requestedAt",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ServantChangeLog": {
+      "title": "ServantChangeLog",
+      "description": "سجل تعديلات بيانات الخدام لإخطار أمين الفصل",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "servantId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "servantName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "changedField": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "oldValue": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "newValue": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "timestamp": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "isReadByHead": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerUid",
+        "servantId",
+        "servantName",
+        "changedField",
+        "oldValue",
+        "newValue",
+        "timestamp",
+        "isReadByHead",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MemberAccess": {
+      "title": "MemberAccess",
+      "description": "ربط حسابات Firebase الموثقة بأدوارها في الخدمة والملف المرتبط",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 150
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["student", "servant", "assistant_head", "head_servant"],
+          "maxLength": 30
+        },
+        "linkedEntityId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "name", "role", "linkedEntityId", "ownerUid", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "قائمة المسؤولين المعتمدين لإدارة قاعدة البيانات"
+    },
+    "/members/{memberId}": {
+      "schema": { "$ref": "#/entities/MemberAccess" },
+      "description": "عضوية المستخدمين الموثقين وأدوارهم (خادم / مخدوم) لإدارة الصلاحيات"
+    },
+    "/students/{studentId}": {
+      "schema": { "$ref": "#/entities/Student" },
+      "description": "سجلات المخدومين والدرجات والنقاط والحضور"
+    },
+    "/servants/{servantId}": {
+      "schema": { "$ref": "#/entities/Servant" },
+      "description": "سجلات خدام الأسرة وبيانات التواصل"
+    },
+    "/accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "حسابات الدخول المشفرة بدون قيود أجهزة"
+    },
+    "/schedules/{scheduleId}": {
+      "schema": { "$ref": "#/entities/MonthlySchedule" },
+      "description": "جداول الخدمة الشهرية بفقرات اختيارية وتاريخ انتهاء تلقائي"
+    },
+    "/visitationSchedules/{visitationId}": {
+      "schema": { "$ref": "#/entities/MonthlyVisitationSchedule" },
+      "description": "جداول الافتقاد الأسبوعية وتقارير المتابعة"
+    },
+    "/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/Announcement" },
+      "description": "الإعلانات والتنبيهات العامة والخاصة"
+    },
+    "/changeRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/DataChangeRequest" },
+      "description": "طلبات تعديل بيانات المخدومين"
+    },
+    "/servantLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ServantChangeLog" },
+      "description": "سجل إشعارات تعديلات الخدام"
+    }
+  }
+}
