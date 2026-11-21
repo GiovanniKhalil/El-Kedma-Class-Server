@@ -14,7 +14,15 @@ import {
   ServantVisitationAssignment,
   VisitationStatus,
   UserAccount,
+  AttendanceSessionType,
+  GradeLevel,
+  Gender,
 } from '../types';
+import {
+  calculateAttendanceRate,
+  isSameAttendanceEntry,
+  normalizeSessionType,
+} from '../utils/attendanceHelper';
 import { auth, googleProvider } from '../firebase';
 import {
   COLLECTIONS,
@@ -143,9 +151,45 @@ interface AppContextType {
   resetAllStudentsPoints: (confirmationWord: string) => { success: boolean; error?: string };
   updateStudent: (student: Student, newUsername?: string) => Promise<{ success: boolean; error?: string }>;
   addStudentPoints: (studentId: string, points: number, reason: string) => void;
-  updateAttendance: (date: string, recordMap: Record<string, 'present' | 'absent' | 'excused'>) => void;
-  updateSingleStudentAttendance: (studentId: string, date: string, status: 'present' | 'absent' | 'excused') => void;
-  removeSingleStudentAttendance: (studentId: string, date: string) => void;
+  updateAttendance: (
+    date: string,
+    recordMap: Record<string, 'present' | 'absent'>,
+    sessionType?: AttendanceSessionType
+  ) => Promise<void>;
+  updateSingleStudentAttendance: (
+    studentId: string,
+    date: string,
+    status: 'present' | 'absent',
+    sessionType?: AttendanceSessionType
+  ) => Promise<void>;
+  removeSingleStudentAttendance: (
+    studentId: string,
+    date: string,
+    sessionType?: AttendanceSessionType
+  ) => Promise<void>;
+  importStudentsBatch: (
+    items: Array<{
+      name: string;
+      grade: GradeLevel;
+      gender: Gender;
+      className: string;
+      birthDate: string;
+      parentPhone: string;
+      motherPhone?: string;
+      address?: string;
+      deaconOrChoir?: 'شماس' | 'كورال' | 'شماس وكورال' | 'لا يوجد';
+      healthNotes?: string;
+      spiritualNotes?: string;
+    }>
+  ) => Promise<{ successCount: number; failed: Array<{ name: string; error: string }> }>;
+  deleteStudentsBatch: (
+    targetGrade: GradeLevel,
+    confirmationWord: string
+  ) => Promise<{ success: boolean; deletedCount: number; error?: string }>;
+  promoteStudentsBatch: (
+    fromGrade: GradeLevel,
+    toGrade: GradeLevel
+  ) => Promise<{ success: boolean; promotedCount: number; error?: string }>;
   submitChangeRequest: (data: {
     fieldToChange: string;
     oldValue: string;
@@ -687,6 +731,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [firebaseUser, isAuthenticated, isHeadOrAssistant, applyServerState]);
 
   const connectCloudWithGoogle = async (): Promise<{ success: boolean; error?: string }> => {
+    if (isAuthenticated && currentRole !== 'head_servant') {
+      const msg = 'ربط ومزامنة السحابة مخصص لحساب أمين الفصل فقط';
+      setCloudError(msg);
+      return { success: false, error: msg };
+    }
     try {
       setCloudError(null);
       setIsCloudSyncing(true);
@@ -1174,7 +1223,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           date: getTodayLocalIsoDate(),
           title: reason,
           points,
-          type: 'bonus' as const,
+          type: points < 0 ? ('penalty' as const) : ('bonus' as const),
         };
         const updatedStd = {
           ...s,
@@ -1194,23 +1243,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       .catch(() => void refreshFromServer());
   };
 
-  const updateAttendance = (date: string, recordMap: Record<string, 'present' | 'absent' | 'excused'>) => {
+  const updateAttendance = async (
+    date: string,
+    recordMap: Record<string, 'present' | 'absent'>,
+    sessionType: AttendanceSessionType = 'sunday_school'
+  ): Promise<void> => {
+    const normalizedSession = normalizeSessionType(sessionType);
     markLocalMutation();
+
+    const updatedStudents: Student[] = [];
     setStudents((prev) =>
       prev.map((s) => {
         const status = recordMap[s.id];
         if (!status) return s;
 
-        const filtered = s.recentAttendance.filter((a) => a.date !== date);
-        const updatedAttendance = [{ date, status }, ...filtered];
-        const presents = updatedAttendance.filter((a) => a.status === 'present').length;
-        const rate = updatedAttendance.length > 0 ? Math.round((presents / updatedAttendance.length) * 100) : 0;
+        const filtered = s.recentAttendance.filter(
+          (a) => !isSameAttendanceEntry(a, date, normalizedSession)
+        );
+        const updatedAttendance = [{ date, status, sessionType: normalizedSession }, ...filtered];
+        const rate = calculateAttendanceRate(updatedAttendance);
 
-        const updatedStd = {
+        const updatedStd: Student = {
           ...s,
           grades: { ...s.grades, attendanceRate: rate },
           recentAttendance: updatedAttendance,
         };
+        updatedStudents.push(updatedStd);
         if (isCloudReady() && auth.currentUser?.uid) {
           syncDocToCloud(COLLECTIONS.STUDENTS, updatedStd.id, toFirestoreStudent(updatedStd, auth.currentUser.uid));
         }
@@ -1218,31 +1276,50 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       })
     );
 
-    apiClient
-      .updateAttendance(date, recordMap)
-      .then((res) => applyServerState(res.state))
-      .catch(() => void refreshFromServer());
+    if (updatedStudents.length === 0) return;
+
+    try {
+      let latestState: ServerProjectedState | null = null;
+      const chunkSize = 5;
+      for (let i = 0; i < updatedStudents.length; i += chunkSize) {
+        const chunk = updatedStudents.slice(i, i + chunkSize);
+        const responses = await Promise.all(chunk.map((std) => apiClient.updateStudent(std)));
+        const last = responses[responses.length - 1];
+        if (last?.state) latestState = last.state;
+      }
+      if (latestState) {
+        applyServerState(latestState, true);
+      }
+    } catch {
+      void refreshFromServer();
+    }
   };
 
-  const updateSingleStudentAttendance = (
+  const updateSingleStudentAttendance = async (
     studentId: string,
     date: string,
-    status: 'present' | 'absent' | 'excused'
-  ) => {
+    status: 'present' | 'absent',
+    sessionType: AttendanceSessionType = 'sunday_school'
+  ): Promise<void> => {
+    const normalizedSession = normalizeSessionType(sessionType);
     markLocalMutation();
+
+    let updatedTarget: Student | null = null;
     setStudents((prev) =>
       prev.map((s) => {
         if (s.id !== studentId) return s;
-        const filtered = s.recentAttendance.filter((a) => a.date !== date);
-        const updatedAttendance = [{ date, status }, ...filtered];
-        const presents = updatedAttendance.filter((a) => a.status === 'present').length;
-        const rate = updatedAttendance.length > 0 ? Math.round((presents / updatedAttendance.length) * 100) : 0;
+        const filtered = s.recentAttendance.filter(
+          (a) => !isSameAttendanceEntry(a, date, normalizedSession)
+        );
+        const updatedAttendance = [{ date, status, sessionType: normalizedSession }, ...filtered];
+        const rate = calculateAttendanceRate(updatedAttendance);
 
-        const updatedStd = {
+        const updatedStd: Student = {
           ...s,
           grades: { ...s.grades, attendanceRate: rate },
           recentAttendance: updatedAttendance,
         };
+        updatedTarget = updatedStd;
         if (isCloudReady() && auth.currentUser?.uid) {
           syncDocToCloud(COLLECTIONS.STUDENTS, updatedStd.id, toFirestoreStudent(updatedStd, auth.currentUser.uid));
         }
@@ -1250,26 +1327,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       })
     );
 
-    apiClient
-      .updateSingleStudentAttendance(studentId, date, status)
-      .then((res) => applyServerState(res.state))
-      .catch(() => void refreshFromServer());
+    if (!updatedTarget) return;
+    try {
+      const res = await apiClient.updateStudent(updatedTarget);
+      applyServerState(res.state, true);
+    } catch {
+      void refreshFromServer();
+    }
   };
 
-  const removeSingleStudentAttendance = (studentId: string, date: string) => {
+  const removeSingleStudentAttendance = async (
+    studentId: string,
+    date: string,
+    sessionType: AttendanceSessionType = 'sunday_school'
+  ): Promise<void> => {
+    const normalizedSession = normalizeSessionType(sessionType);
     markLocalMutation();
+
+    let updatedTarget: Student | null = null;
     setStudents((prev) =>
       prev.map((s) => {
         if (s.id !== studentId) return s;
-        const updatedAttendance = s.recentAttendance.filter((a) => a.date !== date);
-        const presents = updatedAttendance.filter((a) => a.status === 'present').length;
-        const rate = updatedAttendance.length > 0 ? Math.round((presents / updatedAttendance.length) * 100) : 0;
+        const updatedAttendance = s.recentAttendance.filter(
+          (a) => !isSameAttendanceEntry(a, date, normalizedSession)
+        );
+        const rate = calculateAttendanceRate(updatedAttendance);
 
-        const updatedStd = {
+        const updatedStd: Student = {
           ...s,
           grades: { ...s.grades, attendanceRate: rate },
           recentAttendance: updatedAttendance,
         };
+        updatedTarget = updatedStd;
         if (isCloudReady() && auth.currentUser?.uid) {
           syncDocToCloud(COLLECTIONS.STUDENTS, updatedStd.id, toFirestoreStudent(updatedStd, auth.currentUser.uid));
         }
@@ -1277,10 +1366,271 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       })
     );
 
-    apiClient
-      .removeSingleStudentAttendance(studentId, date)
-      .then((res) => applyServerState(res.state))
-      .catch(() => void refreshFromServer());
+    if (!updatedTarget) return;
+    try {
+      const res = await apiClient.updateStudent(updatedTarget);
+      applyServerState(res.state, true);
+    } catch {
+      void refreshFromServer();
+    }
+  };
+
+  const importStudentsBatch = async (
+    items: Array<{
+      name: string;
+      grade: GradeLevel;
+      gender: Gender;
+      className: string;
+      birthDate: string;
+      parentPhone: string;
+      motherPhone?: string;
+      address?: string;
+      deaconOrChoir?: 'شماس' | 'كورال' | 'شماس وكورال' | 'لا يوجد';
+      healthNotes?: string;
+      spiritualNotes?: string;
+    }>
+  ): Promise<{ successCount: number; failed: Array<{ name: string; error: string }> }> => {
+    if (!isServant) {
+      return {
+        successCount: 0,
+        failed: [{ name: 'الكل', error: 'غير مصرح بإضافة مخدومين' }],
+      };
+    }
+
+    markLocalMutation();
+    const usedUsernames = new Set(accounts.map((a) => a.username.toLowerCase()));
+    const failed: Array<{ name: string; error: string }> = [];
+    let successCount = 0;
+    let latestState: ServerProjectedState | null = null;
+    const baseTs = Date.now();
+
+    for (let idx = 0; idx < items.length; idx += 1) {
+      const item = items[idx];
+      const newId = `std-${baseTs}-${idx}`;
+      const cleanPhoneDigits = item.parentPhone.replace(/\D/g, '');
+      const baseUsername = `std.${cleanPhoneDigits.slice(-4) || `${1000 + idx}`}`;
+      let cleanUsername = baseUsername;
+      let suffix = idx + 1;
+      while (usedUsernames.has(cleanUsername)) {
+        cleanUsername = `${baseUsername}.${suffix}`;
+        suffix += 1;
+      }
+      usedUsernames.add(cleanUsername);
+
+      try {
+        const res = await apiClient.createStudent({
+          id: newId,
+          name: item.name.trim(),
+          grade: item.grade,
+          gender: item.gender,
+          className:
+            item.className.trim() ||
+            (item.grade === 'first_primary'
+              ? 'فصل أولى - الملاك ميخائيل'
+              : 'فصل ثانية - الملاك ميخائيل'),
+          birthDate: item.birthDate || '',
+          parentPhone: item.parentPhone || '01000000000',
+          motherPhone: item.motherPhone || '',
+          address: item.address || 'المعراج - المعادي',
+          deaconOrChoir: item.deaconOrChoir || 'لا يوجد',
+          servantInCharge: servants[0]?.name || 'خادم الأسرة',
+          healthNotes: item.healthNotes || '',
+          spiritualNotes: item.spiritualNotes || '',
+          username: cleanUsername,
+          temporaryPassword: 'Student@2026',
+        });
+
+        latestState = res.state;
+        successCount += 1;
+
+        if (isCloudReady() && auth.currentUser?.uid) {
+          const uid = auth.currentUser.uid;
+          const createdStd = res.state.students.find((s) => s.id === newId);
+          const createdAcc = res.state.accounts.find((a) => a.id === newId);
+          if (createdStd) {
+            syncDocToCloud(COLLECTIONS.STUDENTS, createdStd.id, toFirestoreStudent(createdStd, uid));
+          }
+          if (createdAcc) {
+            syncDocToCloud(COLLECTIONS.ACCOUNTS, createdAcc.id, toFirestoreAccount(createdAcc, uid));
+          }
+        }
+      } catch (err: unknown) {
+        failed.push({
+          name: item.name,
+          error: err instanceof Error ? err.message : 'تعذر تسجيل المخدوم',
+        });
+      }
+    }
+
+    if (latestState) {
+      applyServerState(latestState, true);
+    } else {
+      await refreshFromServer();
+    }
+
+    return { successCount, failed };
+  };
+
+  const deleteStudentsBatch = async (
+    targetGrade: GradeLevel,
+    confirmationWord: string
+  ): Promise<{ success: boolean; deletedCount: number; error?: string }> => {
+    if (!isHeadOrAssistant) {
+      return {
+        success: false,
+        deletedCount: 0,
+        error: 'غير مصرح: حذف دفعة كاملة متاح لأمين ومساعد أمين الفصل فقط',
+      };
+    }
+
+    const trimmed = confirmationWord.trim();
+    if (trimmed !== 'حذف الدفعة' && trimmed !== 'تأكيد') {
+      return {
+        success: false,
+        deletedCount: 0,
+        error: 'يرجى كتابة عبارة التأكيد "حذف الدفعة" بشكل صحيح',
+      };
+    }
+
+    const targets = latestDataRef.current.students.filter((s) => s.grade === targetGrade);
+    if (targets.length === 0) {
+      return {
+        success: false,
+        deletedCount: 0,
+        error: 'لا يوجد مخدومون في هذه الدفعة حالياً',
+      };
+    }
+
+    markLocalMutation();
+    let deletedCount = 0;
+    let latestState: ServerProjectedState | null = null;
+
+    try {
+      const chunkSize = 5;
+      for (let i = 0; i < targets.length; i += chunkSize) {
+        const chunk = targets.slice(i, i + chunkSize);
+        const responses = await Promise.all(chunk.map((std) => apiClient.deleteStudent(std.id)));
+        deletedCount += chunk.length;
+        const last = responses[responses.length - 1];
+        if (last?.state) latestState = last.state;
+
+        if (isCloudReady()) {
+          chunk.forEach((std) => {
+            removeDocFromCloud(COLLECTIONS.STUDENTS, std.id);
+            removeDocFromCloud(COLLECTIONS.ACCOUNTS, std.id);
+          });
+        }
+      }
+
+      if (latestState) {
+        applyServerState(latestState, true);
+      } else {
+        await refreshFromServer();
+      }
+      return { success: true, deletedCount };
+    } catch (err: unknown) {
+      await refreshFromServer();
+      return {
+        success: false,
+        deletedCount,
+        error: err instanceof Error ? err.message : 'حدث خطأ أثناء حذف الدفعة',
+      };
+    }
+  };
+
+  const promoteStudentsBatch = async (
+    fromGrade: GradeLevel,
+    toGrade: GradeLevel
+  ): Promise<{ success: boolean; promotedCount: number; error?: string }> => {
+    if (!isHeadOrAssistant) {
+      return {
+        success: false,
+        promotedCount: 0,
+        error: 'غير مصرح: ترقية الدفعة متاح لأمين ومساعد أمين الفصل فقط',
+      };
+    }
+    if (fromGrade === toGrade) {
+      return {
+        success: false,
+        promotedCount: 0,
+        error: 'يرجى اختيار مرحلة مختلفة للترقية إليها',
+      };
+    }
+
+    const targets = latestDataRef.current.students.filter((s) => s.grade === fromGrade);
+    if (targets.length === 0) {
+      return {
+        success: false,
+        promotedCount: 0,
+        error: 'لا يوجد مخدومون في المرحلة المختارة لترقيتهم',
+      };
+    }
+
+    markLocalMutation();
+    const targetAcademicYear: Student['academicYear'] =
+      toGrade === 'second_primary'
+        ? 'السنة الثانية (ثانية ابتدائي)'
+        : 'السنة الأولى (أولى ابتدائي)';
+
+    const mapClassName = (prevClass: string): string => {
+      if (toGrade === 'second_primary') {
+        const replaced = prevClass
+          .replace(/الأولى|الاولى|أولى|اولى/g, 'ثانية')
+          .trim();
+        return replaced !== prevClass && replaced
+          ? replaced
+          : 'فصل ثانية - الملاك ميخائيل';
+      }
+      const replaced = prevClass
+        .replace(/الثانية|التانية|ثانية|تانية/g, 'أولى')
+        .trim();
+      return replaced !== prevClass && replaced
+        ? replaced
+        : 'فصل أولى - الملاك ميخائيل';
+    };
+
+    let promotedCount = 0;
+    let latestState: ServerProjectedState | null = null;
+
+    try {
+      const updatedList: Student[] = targets.map((std) => ({
+        ...std,
+        grade: toGrade,
+        academicYear: targetAcademicYear,
+        className: mapClassName(std.className),
+      }));
+
+      const chunkSize = 5;
+      for (let i = 0; i < updatedList.length; i += chunkSize) {
+        const chunk = updatedList.slice(i, i + chunkSize);
+        const responses = await Promise.all(chunk.map((std) => apiClient.updateStudent(std)));
+        promotedCount += chunk.length;
+        const last = responses[responses.length - 1];
+        if (last?.state) latestState = last.state;
+
+        if (isCloudReady() && auth.currentUser?.uid) {
+          const uid = auth.currentUser.uid;
+          chunk.forEach((std) => {
+            syncDocToCloud(COLLECTIONS.STUDENTS, std.id, toFirestoreStudent(std, uid));
+          });
+        }
+      }
+
+      if (latestState) {
+        applyServerState(latestState, true);
+      } else {
+        await refreshFromServer();
+      }
+
+      return { success: true, promotedCount };
+    } catch (err: unknown) {
+      await refreshFromServer();
+      return {
+        success: false,
+        promotedCount,
+        error: err instanceof Error ? err.message : 'تعذر ترقية بيانات الدفعة',
+      };
+    }
   };
 
   const submitChangeRequest = (data: {
@@ -2355,6 +2705,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updateAttendance,
         updateSingleStudentAttendance,
         removeSingleStudentAttendance,
+        importStudentsBatch,
+        deleteStudentsBatch,
+        promoteStudentsBatch,
         submitChangeRequest,
         addServant,
         deleteServant,

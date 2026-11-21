@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
-import { X, Star, Sparkles, CheckCircle2 } from 'lucide-react';
+import { X, Star, Sparkles, CheckCircle2, AlertCircle } from 'lucide-react';
 
 interface QuickPointsModalProps {
   isOpen: boolean;
@@ -18,42 +18,68 @@ export const QuickPointsModal: React.FC<QuickPointsModalProps> = ({
   const [selectedStudentId, setSelectedStudentId] = useState(
     preselectedStudentId || (students[0]?.id ?? '')
   );
-  const effectiveStudentId =
-    students.some((s) => s.id === selectedStudentId)
-      ? selectedStudentId
-      : preselectedStudentId || (students[0]?.id ?? '');
-  const [pointsAmount, setPointsAmount] = useState(15);
-  const [customReason, setCustomReason] = useState('حفظ آية الأسبوع كاملة');
+  const [pointsInput, setPointsInput] = useState('');
+  const [customReason, setCustomReason] = useState('');
+  const [pointsMode, setPointsMode] = useState<'bonus' | 'penalty'>('bonus');
+  const [errorMsg, setErrorMsg] = useState('');
   const [isSuccess, setIsSuccess] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setSelectedStudentId(preselectedStudentId || (students[0]?.id ?? ''));
+    setPointsInput('');
+    setCustomReason('');
+    setPointsMode('bonus');
+    setErrorMsg('');
+    setIsSuccess(false);
+  }, [isOpen, preselectedStudentId, students]);
 
   if (!isOpen) return null;
 
-  const reasons = [
-    { label: 'حفظ آية الأسبوع كاملة ⭐ (+15)', points: 15, text: 'حفظ آية الأسبوع كاملة' },
-    { label: 'مسابقة وتلوين نشاط الدرس 🎨 (+20)', points: 20, text: 'إبداع في تلوين ونشاط الدرس' },
-    { label: 'سلوك مثالي وهدوء في الصلاة 🕊️ (+15)', points: 15, text: 'هدوء وانضباط أثناء الصلاة' },
-    { label: 'إحضار الإنجيل والأجبية 📖 (+10)', points: 10, text: 'إحضار الكتاب المقدس' },
-    { label: 'نجمة الأسبوع المتألقة 🏆 (+25)', points: 25, text: 'نجمة الأسبوع والتفوق العام' },
-  ];
+  const effectiveStudentId = students.some((s) => s.id === selectedStudentId)
+    ? selectedStudentId
+    : preselectedStudentId || (students[0]?.id ?? '');
+
+  const rawNum = Number(pointsInput);
+  const isValidScore =
+    pointsInput.trim() !== '' && Number.isFinite(rawNum) && rawNum > 0 && rawNum <= 1000;
+  const signedPoints = isValidScore
+    ? pointsMode === 'bonus'
+      ? Math.round(rawNum)
+      : -Math.round(rawNum)
+    : 0;
+
+  const selectedStudent = students.find((s) => s.id === effectiveStudentId);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    setErrorMsg('');
     if (!effectiveStudentId) return;
 
-    addStudentPoints(effectiveStudentId, pointsAmount, customReason);
+    if (!customReason.trim()) {
+      setErrorMsg('يرجى كتابة السبب يدوياً قبل الحفظ');
+      return;
+    }
+    if (!isValidScore) {
+      setErrorMsg('يرجى إدخال درجة / عدد نقاط صحيح أكبر من صفر');
+      return;
+    }
+
+    addStudentPoints(effectiveStudentId, signedPoints, customReason.trim());
     setIsSuccess(true);
 
     setTimeout(() => {
       setIsSuccess(false);
       onClose();
-    }, 1200);
+    }, 1100);
   };
 
-  const selectedStudent = students.find((s) => s.id === effectiveStudentId);
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#2C1813]/60 backdrop-blur-xs animate-in fade-in">
-      <div 
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#2C1813]/60 backdrop-blur-xs animate-in fade-in"
+      onClick={onClose}
+    >
+      <div
         className="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-[#EAE0D5] overflow-hidden flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
@@ -63,13 +89,15 @@ export const QuickPointsModal: React.FC<QuickPointsModalProps> = ({
               <Star className="w-4 h-4 fill-[#F5C542] text-[#F5C542]" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-[#7A1523]">إضافة نقاط وتشجيع المخدوم</h3>
-              <p className="text-xs text-[#755953]">مكافأة نجوم الحفظ والأنشطة والسلوك</p>
+              <h3 className="text-base font-bold text-[#7A1523]">إضافة أو تعديل نقاط المخدوم</h3>
+              <p className="text-xs text-[#755953]">إدخال السبب والدرجة يدوياً حسب التقييم الفعلي</p>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
             className="p-1.5 text-[#755953] hover:text-[#2C1813] rounded-lg"
+            title="إغلاق"
           >
             <X className="w-5 h-5" />
           </button>
@@ -93,63 +121,73 @@ export const QuickPointsModal: React.FC<QuickPointsModalProps> = ({
               >
                 {students.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.name} ({s.className.split('-')[0]}) — رصيده الحالي: {s.totalPoints} نقطة
+                    {s.name} ({s.grade === 'first_primary' ? 'أولى ابتدائي' : 'ثانية ابتدائي'}) — رصيده: {s.totalPoints} نقطة
                   </option>
                 ))}
               </select>
             )}
           </div>
 
-          {/* Quick Reasons Chips */}
-          <div>
-            <label className="block text-xs font-bold text-[#2C1813] mb-2">
-              سبب المكافأة السريعة:
-            </label>
-            <div className="space-y-1.5">
-              {reasons.map((r, i) => (
-                <button
-                  key={i}
-                  type="button"
-                  onClick={() => {
-                    setPointsAmount(r.points);
-                    setCustomReason(r.text);
-                  }}
-                  className={`w-full text-right p-2.5 rounded-xl text-xs font-bold border transition-all flex items-center justify-between ${
-                    customReason === r.text && pointsAmount === r.points
-                      ? 'border-[#D4AF37] bg-[#FAF6EE] text-[#7A1523] ring-2 ring-[#D4AF37]/30'
-                      : 'border-[#EAE0D5] bg-[#FAF7F2] text-[#614943] hover:bg-[#FAF4EB]'
-                  }`}
-                >
-                  <span>{r.label}</span>
-                  <span className="font-mono font-bold text-[#A46714]">+{r.points}</span>
-                </button>
-              ))}
-            </div>
+          {/* Bonus vs Penalty Mode Toggle */}
+          <div className="grid grid-cols-2 gap-2 text-xs">
+            <button
+              type="button"
+              onClick={() => setPointsMode('bonus')}
+              className={`py-2 px-3 rounded-xl font-bold border transition-all ${
+                pointsMode === 'bonus'
+                  ? 'bg-emerald-700 text-white border-emerald-700 shadow-2xs'
+                  : 'bg-[#FAF7F2] text-[#614943] border-[#EAE0D5] hover:bg-[#FAF4EB]'
+              }`}
+            >
+              + إضافة نقاط (تشجيع)
+            </button>
+            <button
+              type="button"
+              onClick={() => setPointsMode('penalty')}
+              className={`py-2 px-3 rounded-xl font-bold border transition-all ${
+                pointsMode === 'penalty'
+                  ? 'bg-[#7A1523] text-white border-[#7A1523] shadow-2xs'
+                  : 'bg-[#FAF7F2] text-[#614943] border-[#EAE0D5] hover:bg-[#FAF4EB]'
+              }`}
+            >
+              - خصم نقاط
+            </button>
           </div>
 
-          {/* Custom points input */}
-          <div className="grid grid-cols-3 gap-3">
-            <div className="col-span-1">
+          {/* Manual Score & Reason Entry (No fixed presets) */}
+          <div className="space-y-3">
+            <div>
               <label className="block text-xs font-bold text-[#2C1813] mb-1">
-                النقاط:
+                الدرجة / عدد النقاط (إدخال يدوي) *
               </label>
               <input
                 type="number"
                 min="1"
-                max="100"
-                value={pointsAmount}
-                onChange={(e) => setPointsAmount(Number(e.target.value))}
-                className="w-full px-3 py-2 text-sm border border-[#EAE0D5] rounded-xl font-mono font-bold text-center bg-[#FAF7F2] text-[#2C1813] focus:outline-hidden focus:ring-2 focus:ring-[#7A1523]"
+                max="1000"
+                required
+                placeholder="اكتب عدد النقاط (مثلاً: 10 أو 25)"
+                value={pointsInput}
+                onChange={(e) => {
+                  setPointsInput(e.target.value);
+                  setErrorMsg('');
+                }}
+                className="w-full px-3 py-2.5 text-sm border border-[#EAE0D5] rounded-xl font-mono font-bold bg-[#FAF7F2] text-[#2C1813] focus:outline-hidden focus:ring-2 focus:ring-[#7A1523]"
               />
             </div>
-            <div className="col-span-2">
+
+            <div>
               <label className="block text-xs font-bold text-[#2C1813] mb-1">
-                نص وسبب التكريم:
+                السبب / نص التقييم (إدخال يدوي) *
               </label>
-              <input
-                type="text"
+              <textarea
+                rows={3}
+                required
+                placeholder="اكتب سبب إضافة أو خصم النقاط بوضوح..."
                 value={customReason}
-                onChange={(e) => setCustomReason(e.target.value)}
+                onChange={(e) => {
+                  setCustomReason(e.target.value);
+                  setErrorMsg('');
+                }}
                 className="w-full px-3 py-2 text-xs border border-[#EAE0D5] rounded-xl bg-[#FAF7F2] text-[#2C1813] focus:outline-hidden focus:ring-2 focus:ring-[#7A1523]"
               />
             </div>
@@ -157,17 +195,24 @@ export const QuickPointsModal: React.FC<QuickPointsModalProps> = ({
 
           {selectedStudent && (
             <div className="bg-[#FAF6EE] border border-[#D4AF37]/50 p-3 rounded-xl text-xs text-[#2C1813] flex items-center justify-between">
-              <span className="font-bold">الرصيد بعد الإضافة:</span>
-              <span className="font-black text-[#A46714] font-mono text-sm">
-                ⭐ {selectedStudent.totalPoints + pointsAmount} نقطة
+              <span className="font-bold">الرصيد المتوقع بعد التسجيل:</span>
+              <span className="font-black text-[#A46714] font-mono text-sm tabular-nums">
+                ⭐ {Math.max(0, selectedStudent.totalPoints + signedPoints)} نقطة
               </span>
+            </div>
+          )}
+
+          {errorMsg && (
+            <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs font-bold rounded-xl flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+              <span>{errorMsg}</span>
             </div>
           )}
 
           {isSuccess && (
             <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold rounded-xl flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-              <span>تمت إضافة النقاط بنجاح للمخدوم!</span>
+              <span>تم تسجيل النقاط والسبب بنجاح للمخدوم!</span>
             </div>
           )}
 
@@ -181,11 +226,11 @@ export const QuickPointsModal: React.FC<QuickPointsModalProps> = ({
             </button>
             <button
               type="submit"
-              disabled={isSuccess || students.length === 0}
+              disabled={isSuccess || students.length === 0 || !isValidScore || !customReason.trim()}
               className="px-5 py-2 bg-[#7A1523] hover:bg-[#620F1B] disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 shadow-xs"
             >
               <Sparkles className="w-3.5 h-3.5 text-[#F5C542]" />
-              إضافة النقاط الآن
+              حفظ التقييم والنقاط
             </button>
           </div>
         </form>

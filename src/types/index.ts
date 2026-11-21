@@ -12,9 +12,12 @@ export interface PointsEntry {
   reason?: string;
 }
 
+export type AttendanceSessionType = 'mass' | 'sunday_school';
+
 export interface AttendanceRecord {
   date: string;
   status: 'present' | 'absent' | 'excused';
+  sessionType?: AttendanceSessionType;
   notes?: string;
 }
 

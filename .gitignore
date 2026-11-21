@@ -7,4 +7,3 @@ coverage/
 .env*
 !.env.example
 data/
-server/dbStore.js

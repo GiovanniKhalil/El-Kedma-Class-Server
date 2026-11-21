@@ -1195,7 +1195,19 @@ export const ServantsTab: React.FC = () => {
                         />
                       </div>
 
-                      <div className="sm:col-span-2">
+                      <div>
+                        <label className="block font-bold text-slate-700 mb-1">البريد الإلكتروني (اختياري)</label>
+                        <input
+                          type="email"
+                          dir="ltr"
+                          placeholder="name@example.com"
+                          value={newServantEmail}
+                          onChange={(e) => setNewServantEmail(e.target.value)}
+                          className="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono text-left focus:ring-2 focus:ring-[#7A1523] focus:outline-hidden"
+                        />
+                      </div>
+
+                      <div>
                         <label className="block font-bold text-slate-700 mb-1">جهة العمل أو الكلية</label>
                         <input
                           type="text"

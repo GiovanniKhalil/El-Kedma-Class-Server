@@ -7,7 +7,6 @@ import {
   Star,
   CheckCircle2,
   XCircle,
-  Clock,
   MapPin,
   Heart,
   Plus,
@@ -22,11 +21,23 @@ import {
   AlertTriangle,
   Edit2,
   Save,
+  FileSpreadsheet,
+  Download,
+  ArrowUpCircle,
 } from 'lucide-react';
 import { QuickPointsModal } from './QuickPointsModal';
 import { AddStudentModal } from './AddStudentModal';
 import { ResetPointsModal } from '../admin/ResetPointsModal';
+import { AttendanceExportModal } from './AttendanceExportModal';
+import { ExcelImportModal } from './ExcelImportModal';
+import { BatchManageModal } from '../admin/BatchManageModal';
 import { formatWhatsAppUrl } from '../../utils/phoneHelper';
+import {
+  getAttendanceStatusLabel,
+  getSessionLabel,
+  normalizeAttendanceStatus,
+  normalizeSessionType,
+} from '../../utils/attendanceHelper';
 import { Avatar, AvatarUploadField } from '../common/Avatar';
 
 export const MakhdoumeenTab: React.FC = () => {
@@ -49,6 +60,9 @@ export const MakhdoumeenTab: React.FC = () => {
   const [isPointsModalOpen, setIsPointsModalOpen] = useState(false);
   const [isAddStudentModalOpen, setIsAddStudentModalOpen] = useState(false);
   const [isResetPointsModalOpen, setIsResetPointsModalOpen] = useState(false);
+  const [isExportAttendanceModalOpen, setIsExportAttendanceModalOpen] = useState(false);
+  const [isExcelImportModalOpen, setIsExcelImportModalOpen] = useState(false);
+  const [batchModalMode, setBatchModalMode] = useState<'promote' | 'delete' | null>(null);
   const [studentToDelete, setStudentToDelete] = useState<Student | null>(null);
   const [editingNotes, setEditingNotes] = useState(false);
   const [tempHealthNotes, setTempHealthNotes] = useState('');
@@ -248,23 +262,69 @@ export const MakhdoumeenTab: React.FC = () => {
 
           {/* Add Student Button */}
           <button
+            type="button"
             onClick={() => setIsAddStudentModalOpen(true)}
             className="py-2 px-4 bg-[#7A1523] hover:bg-[#620F1B] text-white rounded-2xl text-xs font-black flex items-center gap-2 shadow-xs transition-colors cursor-pointer"
           >
             <UserPlus className="w-4 h-4" />
-            <span>+ إضافة مخدوم جديد</span>
+            <span>+ إضافة مخدوم</span>
           </button>
 
-          {/* Reset Points Button (Head / Assistant Only) */}
+          {/* Excel Import Button */}
+          <button
+            type="button"
+            onClick={() => setIsExcelImportModalOpen(true)}
+            className="py-2 px-3.5 bg-[#FAF6EE] hover:bg-[#F3E7D3] text-[#7A1523] border border-[#D4AF37]/70 rounded-2xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+            title="رفع ملف Excel أو CSV لتسجيل المخدومين"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5 text-[#A46714]" />
+            <span>استيراد من Excel</span>
+          </button>
+
+          {/* Attendance Export Button */}
+          <button
+            type="button"
+            onClick={() => setIsExportAttendanceModalOpen(true)}
+            className="py-2 px-3.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-2xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+            title="تحميل جداول حضور القداس ومدارس الأحد (Excel)"
+          >
+            <Download className="w-3.5 h-3.5 text-emerald-700" />
+            <span>تحميل جدول الحضور</span>
+          </button>
+
+          {/* Batch Promote & Delete Buttons (Head / Assistant Only) */}
           {isHeadOrAssistant && (
-            <button
-              onClick={() => setIsResetPointsModalOpen(true)}
-              className="py-2 px-3.5 bg-rose-50 hover:bg-rose-100 text-red-700 border border-red-200 rounded-2xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
-              title="تصفير نقاط جميع المخدومين بالكلمة التأكيدية"
-            >
-              <RotateCcw className="w-3.5 h-3.5 text-red-600" />
-              <span>تصفير النقاط</span>
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => setBatchModalMode('promote')}
+                className="py-2 px-3.5 bg-white hover:bg-[#FAF6EE] text-[#7A1523] border border-[#EAE0D5] rounded-2xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                title="نقل دفعة من سنة لسنة (أولى ← ثانية ابتدائي)"
+              >
+                <ArrowUpCircle className="w-3.5 h-3.5 text-[#A46714]" />
+                <span>ترقية دفعة</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setBatchModalMode('delete')}
+                className="py-2 px-3.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-2xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                title="حذف دفعة كاملة (أولى أو ثانية ابتدائي)"
+              >
+                <Trash2 className="w-3.5 h-3.5 text-red-600" />
+                <span>حذف دفعة</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsResetPointsModalOpen(true)}
+                className="py-2 px-3.5 bg-rose-50 hover:bg-rose-100 text-red-700 border border-red-200 rounded-2xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                title="تصفير نقاط جميع المخدومين بالكلمة التأكيدية"
+              >
+                <RotateCcw className="w-3.5 h-3.5 text-red-600" />
+                <span>تصفير النقاط</span>
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -434,23 +494,16 @@ export const MakhdoumeenTab: React.FC = () => {
                       className={`px-2 py-0.5 rounded-full text-[10px] font-bold flex items-center gap-1 shrink-0 ${
                         latestAttendance === 'present'
                           ? 'bg-emerald-100 text-emerald-800'
-                          : latestAttendance === 'excused'
-                          ? 'bg-blue-100 text-blue-800'
-                          : latestAttendance === 'absent'
+                          : latestAttendance
                           ? 'bg-red-100 text-red-800'
                           : 'bg-slate-100 text-slate-600'
                       }`}
                     >
                       {latestAttendance === 'present' && <CheckCircle2 className="w-3 h-3" />}
-                      {latestAttendance === 'excused' && <Clock className="w-3 h-3" />}
-                      {latestAttendance === 'absent' && <XCircle className="w-3 h-3" />}
+                      {latestAttendance && latestAttendance !== 'present' && <XCircle className="w-3 h-3" />}
                       <span>
-                        {latestAttendance === 'present'
-                          ? 'حاضر'
-                          : latestAttendance === 'excused'
-                          ? 'إذن'
-                          : latestAttendance === 'absent'
-                          ? 'غائب'
+                        {latestAttendance
+                          ? `${getAttendanceStatusLabel(latestAttendance)}`
                           : 'لم يُسجل'}
                       </span>
                     </span>
@@ -1167,53 +1220,62 @@ export const MakhdoumeenTab: React.FC = () => {
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {selectedStudent.recentAttendance.length > 0 ? (
-                    selectedStudent.recentAttendance.map((rec, i) => (
-                      <div
-                        key={i}
-                        className={`p-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 ${
-                          rec.status === 'present'
-                            ? 'bg-emerald-50 text-emerald-900 border-emerald-200'
-                            : rec.status === 'excused'
-                            ? 'bg-blue-50 text-blue-900 border-blue-200'
-                            : 'bg-red-50 text-red-900 border-red-200'
-                        }`}
-                      >
-                        <span>{rec.date}</span>
-                        {isServant ? (
-                          <div className="flex items-center gap-1.5 mr-1">
-                            <select
-                              value={rec.status}
-                              onChange={(e) =>
-                                updateSingleStudentAttendance(
-                                  selectedStudent.id,
-                                  rec.date,
-                                  e.target.value as 'present' | 'absent' | 'excused'
-                                )
-                              }
-                              className="py-0.5 px-1.5 rounded bg-white border border-[#EAE0D5] text-[11px] font-bold text-[#2C1813] focus:outline-hidden"
-                            >
-                              <option value="present">حاضر</option>
-                              <option value="absent">غائب</option>
-                              <option value="excused">إذن</option>
-                            </select>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                removeSingleStudentAttendance(selectedStudent.id, rec.date)
-                              }
-                              className="p-1 rounded bg-white/80 hover:bg-red-100 text-red-700 transition-colors"
-                              title="حذف سجل هذا اليوم"
-                            >
-                              <Trash2 className="w-3 h-3" />
-                            </button>
-                          </div>
-                        ) : (
-                          <span className="text-[11px] font-bold">
-                            ({rec.status === 'present' ? 'حاضر' : rec.status === 'excused' ? 'إذن' : 'غائب'})
+                    selectedStudent.recentAttendance.map((rec, i) => {
+                      const normStatus = normalizeAttendanceStatus(rec.status);
+                      const normSession = normalizeSessionType(rec.sessionType);
+                      return (
+                        <div
+                          key={`${rec.date}-${normSession}-${i}`}
+                          className={`p-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 ${
+                            normStatus === 'present'
+                              ? 'bg-emerald-50 text-emerald-900 border-emerald-200'
+                              : 'bg-red-50 text-red-900 border-red-200'
+                          }`}
+                        >
+                          <span>{rec.date}</span>
+                          <span className="px-1.5 py-0.5 rounded bg-white/90 text-[#7A1523] border border-[#EAE0D5] text-[10px] font-bold">
+                            {getSessionLabel(normSession)}
                           </span>
-                        )}
-                      </div>
-                    ))
+                          {isServant ? (
+                            <div className="flex items-center gap-1.5 mr-1">
+                              <select
+                                value={normStatus}
+                                onChange={(e) =>
+                                  void updateSingleStudentAttendance(
+                                    selectedStudent.id,
+                                    rec.date,
+                                    e.target.value as 'present' | 'absent',
+                                    normSession
+                                  )
+                                }
+                                className="py-0.5 px-1.5 rounded bg-white border border-[#EAE0D5] text-[11px] font-bold text-[#2C1813] focus:outline-hidden"
+                              >
+                                <option value="present">حاضر</option>
+                                <option value="absent">غائب</option>
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void removeSingleStudentAttendance(
+                                    selectedStudent.id,
+                                    rec.date,
+                                    normSession
+                                  )
+                                }
+                                className="p-1 rounded bg-white/80 hover:bg-red-100 text-red-700 transition-colors"
+                                title="حذف سجل هذا اليوم"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="text-[11px] font-bold">
+                              ({getAttendanceStatusLabel(normStatus)})
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })
                   ) : (
                     <span className="text-xs text-[#755953] py-2">لا توجد سجلات حضور مسجلة بعد.</span>
                   )}
@@ -1240,8 +1302,12 @@ export const MakhdoumeenTab: React.FC = () => {
                           <span className="font-semibold text-[#2C1813]">{item.title}</span>
                           <span className="text-[10px] text-[#755953] block">{item.date}</span>
                         </div>
-                        <span className="font-bold text-[#A46714] font-mono text-sm">
-                          +{item.points} ⭐
+                        <span
+                          className={`font-bold font-mono text-sm ${
+                            item.points < 0 ? 'text-red-700' : 'text-[#A46714]'
+                          }`}
+                        >
+                          {item.points > 0 ? `+${item.points}` : item.points} ⭐
                         </span>
                       </div>
                     ))
@@ -1354,6 +1420,27 @@ export const MakhdoumeenTab: React.FC = () => {
           isOpen={isPointsModalOpen}
           onClose={() => setIsPointsModalOpen(false)}
           preselectedStudentId={selectedStudent.id}
+        />
+      )}
+
+      {/* Attendance Excel Export Modal */}
+      <AttendanceExportModal
+        isOpen={isExportAttendanceModalOpen}
+        onClose={() => setIsExportAttendanceModalOpen(false)}
+      />
+
+      {/* Excel / CSV Student Import Modal */}
+      <ExcelImportModal
+        isOpen={isExcelImportModalOpen}
+        onClose={() => setIsExcelImportModalOpen(false)}
+      />
+
+      {/* Batch Promote / Delete Modal (Head / Assistant only) */}
+      {batchModalMode && (
+        <BatchManageModal
+          isOpen={true}
+          initialMode={batchModalMode}
+          onClose={() => setBatchModalMode(null)}
         />
       )}
     </div>

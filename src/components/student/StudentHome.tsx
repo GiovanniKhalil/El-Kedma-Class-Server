@@ -2,6 +2,7 @@ import React from 'react';
 import { useApp } from '../../context/AppContext';
 import { Student } from '../../types';
 import { formatWhatsAppUrl } from '../../utils/phoneHelper';
+import { getAttendanceStatusLabel, getSessionLabel } from '../../utils/attendanceHelper';
 import { Award, BookOpen, Star, Sparkles, CheckCircle2, Megaphone, Phone, MessageCircle } from 'lucide-react';
 
 export const StudentHome: React.FC = () => {
@@ -162,22 +163,23 @@ export const StudentHome: React.FC = () => {
                   <span className="text-xs text-[#755953]">لا توجد سجلات حضور مسجلة بعد.</span>
                 ) : (
                   student.recentAttendance.map((rec, idx) => (
-                  <div
-                    key={idx}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium ${
-                      rec.status === 'present'
-                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                        : rec.status === 'excused'
-                        ? 'bg-blue-50 text-blue-800 border-blue-200'
-                        : 'bg-red-50 text-red-800 border-red-200'
-                    }`}
-                  >
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>{rec.date}</span>
-                    <span className="text-[10px] font-bold">
-                      ({rec.status === 'present' ? 'حاضر' : rec.status === 'excused' ? 'إذن' : 'غائب'})
-                    </span>
-                  </div>
+                    <div
+                      key={idx}
+                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium ${
+                        rec.status === 'present'
+                          ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                          : 'bg-red-50 text-red-800 border-red-200'
+                      }`}
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>{rec.date}</span>
+                      <span className="px-1.5 py-0.5 rounded bg-white/80 text-[10px] font-bold text-[#7A1523]">
+                        {getSessionLabel(rec.sessionType)}
+                      </span>
+                      <span className="text-[10px] font-bold">
+                        ({getAttendanceStatusLabel(rec.status)})
+                      </span>
+                    </div>
                   ))
                 )}
               </div>
@@ -248,8 +250,8 @@ export const StudentHome: React.FC = () => {
               <span className="block text-xs font-normal text-[#8C6B14] mt-1">(إنجيل مرقس 10: 14)</span>
             </p>
             <div className="text-[11px] text-[#7A1523] flex items-center justify-between font-bold">
-              <span>الجائزة عند التسميع:</span>
-              <span className="font-bold text-[#A46714]">⭐ +20 نقطة في البنك</span>
+              <span>التقييم والتشجيع:</span>
+              <span className="font-bold text-[#A46714]">تسميع ومشاركة مع خادم الفصل</span>
             </div>
           </div>
 
@@ -278,8 +280,12 @@ export const StudentHome: React.FC = () => {
                       <span className="font-semibold text-[#2C1813] block">{entry.title}</span>
                       <span className="text-[10px] text-[#755953] font-mono">{entry.date}</span>
                     </div>
-                    <span className="font-bold text-[#A46714] text-sm tabular-nums">
-                      +{entry.points} ⭐
+                    <span
+                      className={`font-bold text-sm tabular-nums ${
+                        entry.points < 0 ? 'text-red-700' : 'text-[#A46714]'
+                      }`}
+                    >
+                      {entry.points > 0 ? `+${entry.points}` : entry.points} ⭐
                     </span>
                   </div>
                 ))

@@ -582,12 +582,12 @@ export const LoginPage: React.FC = () => {
               </form>
             )}
 
-            {/* Cloud Sync Option for Admins / Devices */}
+            {/* Cloud Sync Option (Head Servant Account Only) */}
             <div className="mt-6 pt-4 border-t border-[#EAE0D5] space-y-2">
               <div className="flex items-center justify-between text-[11px]">
                 <span className="text-[#755953] font-bold flex items-center gap-1.5">
                   <Cloud className="w-3.5 h-3.5 text-[#966814]" />
-                  <span>المزامنة السحابية الآمنة (Firebase):</span>
+                  <span>سحابة أمين الفصل (Firebase):</span>
                 </span>
                 {isCloudConnected ? (
                   <span className="text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded-lg border border-emerald-200">
@@ -599,7 +599,7 @@ export const LoginPage: React.FC = () => {
                     onClick={() => void connectCloudWithGoogle()}
                     className="text-[#7A1523] hover:underline font-bold"
                   >
-                    ربط بحساب جوجل للمزامنة
+                    ربط بحساب أمين الفصل (Google)
                   </button>
                 )}
               </div>

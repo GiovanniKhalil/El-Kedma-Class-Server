@@ -273,13 +273,26 @@ export const ServantProfile: React.FC = () => {
             )}
 
             {!isHeadServant && (
-              <div className="sm:col-span-2">
-                <AvatarUploadField
-                  value={avatarUrl}
-                  name={servant.name}
-                  onChange={setAvatarUrl}
-                />
-              </div>
+              <>
+                <div className="sm:col-span-2">
+                  <AvatarUploadField
+                    value={avatarUrl}
+                    name={servant.name}
+                    onChange={setAvatarUrl}
+                  />
+                </div>
+                {servant.email && (
+                  <div className="sm:col-span-2 p-3 rounded-xl bg-[#FAF7F2] border border-[#EAE0D5] flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-bold text-[#2C1813] flex items-center gap-1.5">
+                      <Mail className="w-3.5 h-3.5 text-[#A46714]" />
+                      البريد الإلكتروني المسجل (بإدارة أمين الفصل):
+                    </span>
+                    <span className="font-mono text-[#7A1523] font-bold" dir="ltr">
+                      {servant.email}
+                    </span>
+                  </div>
+                )}
+              </>
             )}
 
             {/* Phone */}

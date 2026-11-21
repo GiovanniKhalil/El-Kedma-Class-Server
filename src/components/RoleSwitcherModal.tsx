@@ -13,7 +13,6 @@ export const RoleSwitcherModal: React.FC<RoleSwitcherModalProps> = ({ isOpen, on
     currentRole,
     currentAccount,
     isHeadOrAssistant,
-    isServant,
     isStudent,
     logout,
     resetToDefaultData,
@@ -95,8 +94,8 @@ export const RoleSwitcherModal: React.FC<RoleSwitcherModalProps> = ({ isOpen, on
             </button>
           </div>
 
-          {/* Firebase Cloud Sync Card (Servants & Leaders) */}
-          {isServant && (
+          {/* Firebase Cloud Sync Card (Strictly Head Servant Only) */}
+          {currentRole === 'head_servant' && (
             <div className="p-4 rounded-2xl bg-[#FAF6EE] border border-[#D4AF37]/60 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">

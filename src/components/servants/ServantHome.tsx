@@ -16,9 +16,11 @@ import {
   Cake,
   PartyPopper,
   KeyRound,
+  Download,
 } from 'lucide-react';
 import { QuickAttendanceModal } from './QuickAttendanceModal';
 import { QuickPointsModal } from './QuickPointsModal';
+import { AttendanceExportModal } from './AttendanceExportModal';
 import { NewAnnouncementModal } from '../admin/NewAnnouncementModal';
 import { RequestsAndAlertsModal } from '../admin/RequestsAndAlertsModal';
 
@@ -42,6 +44,7 @@ export const ServantHome: React.FC = () => {
 
   const [isAttendanceModalOpen, setIsAttendanceModalOpen] = useState(false);
   const [isPointsModalOpen, setIsPointsModalOpen] = useState(false);
+  const [isExportAttendanceOpen, setIsExportAttendanceOpen] = useState(false);
   const [isNewAnnModalOpen, setIsNewAnnModalOpen] = useState(false);
   const [isAlertsModalOpen, setIsAlertsModalOpen] = useState(false);
 
@@ -193,12 +196,19 @@ export const ServantHome: React.FC = () => {
 
       {/* Shortcuts Section (Shortcuts للبيانات والحضور كما في الطلب) */}
       <div className="space-y-3">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-bold text-[#2C1813] flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-[#A46714]" />
             اختصارات الخدمة السريعة (Shortcuts)
           </h2>
-          <span className="text-xs text-[#755953]">إنجاز المهام بنقرة واحدة</span>
+          <button
+            type="button"
+            onClick={() => setIsExportAttendanceOpen(true)}
+            className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold flex items-center gap-1.5 transition-colors"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>تحميل جداول الحضور (Excel)</span>
+          </button>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -212,7 +222,7 @@ export const ServantHome: React.FC = () => {
             </div>
             <div>
               <h3 className="font-bold text-[#2C1813] text-sm">رصد الحضور السريع</h3>
-              <p className="text-xs text-[#755953] mt-0.5">تسجيل حضور وغياب اليوم</p>
+              <p className="text-xs text-[#755953] mt-0.5">القداس ومدارس الأحد (حاضر / غائب)</p>
             </div>
           </button>
 
@@ -226,7 +236,7 @@ export const ServantHome: React.FC = () => {
             </div>
             <div>
               <h3 className="font-bold text-[#2C1813] text-sm">مكافأة نجوم ونقاط</h3>
-              <p className="text-xs text-[#755953] mt-0.5">تشجيع الحفظ والسلوك</p>
+              <p className="text-xs text-[#755953] mt-0.5">إدخال السبب والدرجة يدوياً</p>
             </div>
           </button>
 
@@ -407,6 +417,11 @@ export const ServantHome: React.FC = () => {
       <RequestsAndAlertsModal
         isOpen={isAlertsModalOpen}
         onClose={() => setIsAlertsModalOpen(false)}
+      />
+
+      <AttendanceExportModal
+        isOpen={isExportAttendanceOpen}
+        onClose={() => setIsExportAttendanceOpen(false)}
       />
     </div>
   );
