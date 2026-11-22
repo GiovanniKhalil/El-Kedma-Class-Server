@@ -1,5 +1,6 @@
 import path from 'path';
 import fs from 'fs';
+import crypto from 'crypto';
 import express, { type Request, type Response, type NextFunction } from 'express';
 import {
   type AccountRecord,
@@ -13,7 +14,6 @@ import {
   loadInitialSeed,
   parseArabicDateToIso,
   type ServantRecord,
-  signSessionToken,
   type StudentRecord,
   type UserRole,
   verifyAccountPassword,
@@ -24,6 +24,88 @@ import {
 } from './server/dbStore.js';
 const PORT = Number(process.env.PORT) || 3000;
 const SESSION_COOKIE_NAME = 'ss_session_v1';
+const STATELESS_SESSION_SECRET =
+  process.env.SESSION_SECRET || 'el-kedma-archangel-michael-secret-2026';
+
+interface StatelessSessionPayload {
+  userId: string;
+  accountId?: string;
+  username: string;
+  role: UserRole;
+  userType?: 'servant' | 'student';
+  name?: string;
+  exp: number;
+}
+
+function signStatelessSessionToken(account: AccountRecord, ttlDays = 14): string {
+  const fullPayload: StatelessSessionPayload = {
+    userId: account.id,
+    accountId: account.id,
+    username: account.username,
+    role: account.role,
+    userType: account.userType,
+    name: account.name,
+    exp: Date.now() + ttlDays * 24 * 60 * 60 * 1000,
+  };
+  const data = Buffer.from(JSON.stringify(fullPayload)).toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', STATELESS_SESSION_SECRET)
+    .update(data)
+    .digest('base64url');
+  return `${data}.${sig}`;
+}
+
+function verifyStatelessSessionToken(token?: string | null): StatelessSessionPayload | null {
+  if (!token || typeof token !== 'string') return null;
+  const parts = token.split('.');
+  if (parts.length === 2) {
+    const [data, sig] = parts;
+    if (data && sig) {
+      const expectedSig = crypto
+        .createHmac('sha256', STATELESS_SESSION_SECRET)
+        .update(data)
+        .digest('base64url');
+      if (
+        sig.length === expectedSig.length &&
+        crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expectedSig))
+      ) {
+        try {
+          const parsed = JSON.parse(
+            Buffer.from(data, 'base64url').toString('utf-8')
+          ) as Partial<StatelessSessionPayload>;
+          const resolvedId = parsed.userId || parsed.accountId;
+          if (resolvedId && typeof parsed.exp === 'number' && parsed.exp > Date.now()) {
+            return {
+              userId: resolvedId,
+              accountId: resolvedId,
+              username: typeof parsed.username === 'string' ? parsed.username : '',
+              role: (parsed.role as UserRole) || 'student',
+              userType: parsed.userType,
+              name: typeof parsed.name === 'string' ? parsed.name : undefined,
+              exp: parsed.exp,
+            };
+          }
+        } catch {
+          // Fall through to legacy verification
+        }
+      }
+    }
+  }
+
+  // Backward compatibility for legacy tokens issued via dbStore.ts
+  const legacy = verifySessionToken(token);
+  if (legacy?.accountId) {
+    return {
+      userId: legacy.accountId,
+      accountId: legacy.accountId,
+      username: '',
+      role: legacy.role,
+      userType: legacy.userType,
+      exp: legacy.exp,
+    };
+  }
+  return null;
+}
 
 interface AuthedRequest extends Request {
   authAccount?: AccountRecord;
@@ -115,10 +197,36 @@ function clearSessionCookie(res: Response, req: Request) {
 function resolveAuthenticatedAccount(req: Request, allowQueryToken = false): AccountRecord | null {
   const token = extractTokenFromRequest(req, allowQueryToken);
   if (!token) return null;
-  const payload = verifySessionToken(token);
+  const payload = verifyStatelessSessionToken(token);
   if (!payload) return null;
-  const account = dbStore.getAccountById(payload.accountId);
-  return account || null;
+
+  const account =
+    dbStore.getAccountById(payload.userId) ||
+    (payload.username ? dbStore.getAccountByUsername(payload.username) : undefined);
+  if (account) return account;
+
+  // On Vercel serverless, ephemeral /tmp storage may cold-start without hydrated non-seed accounts.
+  // Reconstruct the authenticated account directly from the HMAC-verified token claims.
+  if (process.env.VERCEL && payload.userId) {
+    const resolvedUserType: 'servant' | 'student' =
+      payload.userType || (payload.role === 'student' ? 'student' : 'servant');
+    const nowIso = new Date().toISOString();
+    return {
+      id: payload.userId,
+      userType: resolvedUserType,
+      name: payload.name || payload.username || 'مستخدم مسجل',
+      role: payload.role,
+      username: payload.username || payload.userId,
+      password: '••••••••',
+      isTemporaryPassword: false,
+      mustChangePassword: false,
+      registeredPhone: '',
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+  }
+
+  return null;
 }
 
 function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {
@@ -221,6 +329,16 @@ export function createApp() {
   });
 
   // ==================== AUTH ROUTES ====================
+  app.get('/api/auth/bootstrap-status', (_req, res) => {
+    const state = dbStore.getState();
+    res.json({
+      ok: true,
+      initialized: true,
+      needsBootstrap: false,
+      totalAccounts: state.accounts.length,
+    });
+  });
+
   app.post('/api/auth/login', (req, res) => {
     const clientIp = req.ip || 'unknown';
     if (!checkAuthRateLimit(`login:${clientIp}`, 40, 60_000)) {
@@ -280,11 +398,7 @@ export function createApp() {
       activeAccount = next.accounts.find((a) => a.id === account.id) || account;
     }
 
-    const token = signSessionToken({
-      accountId: activeAccount.id,
-      userType: activeAccount.userType,
-      role: activeAccount.role,
-    });
+    const token = signStatelessSessionToken(activeAccount);
     setSessionCookie(res, req, token);
 
     const projected = dbStore.getProjectedStateForAccount(activeAccount);
@@ -426,11 +540,7 @@ export function createApp() {
 
   // ==================== STATE & REAL-TIME SSE ====================
   app.get('/api/state', requireAuth, (req: AuthedRequest, res) => {
-    const fresh = dbStore.getAccountById(req.authAccount!.id);
-    if (!fresh) {
-      res.status(401).json({ error: 'الحساب غير موجود' });
-      return;
-    }
+    const fresh = dbStore.getAccountById(req.authAccount!.id) || req.authAccount!;
     res.json({ state: dbStore.getProjectedStateForAccount(fresh) });
   });
 
