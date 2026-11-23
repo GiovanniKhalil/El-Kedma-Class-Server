@@ -145,19 +145,33 @@ function parseCookies(cookieHeader?: string): Record<string, string> {
   return out;
 }
 
-function extractTokenFromRequest(req: Request, allowQueryToken = false): string | null {
+function extractTokenFromRequest(req: Request, allowQueryToken = true): string | null {
   const authHeader = req.headers.authorization;
-  if (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
-    const token = authHeader.slice(7).trim();
-    if (token) return token;
+  if (typeof authHeader === 'string') {
+    const bearerMatch = authHeader.match(/^Bearer\s+(.+)$/i);
+    if (bearerMatch && bearerMatch[1].trim()) {
+      return bearerMatch[1].trim();
+    }
   }
+
+  const sessionHeader = req.headers['x-session-token'];
+  if (typeof sessionHeader === 'string' && sessionHeader.trim()) {
+    return sessionHeader.trim();
+  }
+  if (Array.isArray(sessionHeader)) {
+    const firstValid = sessionHeader.find((val) => typeof val === 'string' && val.trim());
+    if (firstValid) return firstValid.trim();
+  }
+
+  if (allowQueryToken && typeof req.query?.token === 'string' && req.query.token.trim()) {
+    return req.query.token.trim();
+  }
+
   const cookies = parseCookies(req.headers.cookie);
   if (cookies[SESSION_COOKIE_NAME]) {
     return cookies[SESSION_COOKIE_NAME];
   }
-  if (allowQueryToken && typeof req.query.token === 'string' && req.query.token.trim()) {
-    return req.query.token.trim();
-  }
+
   return null;
 }
 
@@ -194,7 +208,7 @@ function clearSessionCookie(res: Response, req: Request) {
   res.setHeader('Set-Cookie', parts.join('; '));
 }
 
-function resolveAuthenticatedAccount(req: Request, allowQueryToken = false): AccountRecord | null {
+function resolveAuthenticatedAccount(req: Request, allowQueryToken = true): AccountRecord | null {
   const token = extractTokenFromRequest(req, allowQueryToken);
   if (!token) return null;
   const payload = verifyStatelessSessionToken(token);
@@ -230,7 +244,7 @@ function resolveAuthenticatedAccount(req: Request, allowQueryToken = false): Acc
 }
 
 function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {
-  const account = resolveAuthenticatedAccount(req, false);
+  const account = resolveAuthenticatedAccount(req);
   if (!account) {
     res.status(401).json({ error: 'يجب تسجيل الدخول أولاً للوصول إلى البيانات' });
     return;
@@ -417,7 +431,7 @@ export function createApp() {
   });
 
   app.get('/api/auth/me', (req, res) => {
-    const account = resolveAuthenticatedAccount(req, false);
+    const account = resolveAuthenticatedAccount(req);
     if (!account) {
       res.status(401).json({ authenticated: false });
       return;

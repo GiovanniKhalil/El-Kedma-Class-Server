@@ -73,6 +73,9 @@ async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (token && !headers.has('Authorization')) {
     headers.set('Authorization', `Bearer ${token}`);
   }
+  if (token && !headers.has('x-session-token')) {
+    headers.set('x-session-token', token);
+  }
 
   const res = await fetch(path, {
     ...init,
@@ -107,35 +110,72 @@ export function subscribeServerEvents(
   onConnected?: (info: { revision: number; updatedAt: string }) => void
 ): () => void {
   const token = getStoredSessionToken();
-  const url = token ? `/api/events?token=${encodeURIComponent(token)}` : '/api/events';
-  const es = new EventSource(url, { withCredentials: true });
+  if (!token || typeof EventSource === 'undefined') {
+    return () => {};
+  }
 
-  es.addEventListener('connected', (event) => {
-    try {
-      const data = JSON.parse((event as MessageEvent).data) as {
-        revision: number;
-        updatedAt: string;
-      };
-      onConnected?.(data);
-    } catch {
-      // ignore malformed event
-    }
-  });
+  let closedByClient = false;
+  let consecutiveErrors = 0;
+  let es: EventSource | null = null;
 
-  es.addEventListener('state_updated', (event) => {
-    try {
-      const data = JSON.parse((event as MessageEvent).data) as {
-        revision: number;
-        updatedAt: string;
-      };
-      onStateUpdated(data);
-    } catch {
-      // ignore malformed event
-    }
-  });
+  try {
+    const url = `/api/events?token=${encodeURIComponent(token)}`;
+    es = new EventSource(url, { withCredentials: true });
+
+    es.addEventListener('open', () => {
+      consecutiveErrors = 0;
+    });
+
+    es.addEventListener('connected', (event) => {
+      consecutiveErrors = 0;
+      try {
+        const data = JSON.parse((event as MessageEvent).data) as {
+          revision: number;
+          updatedAt: string;
+        };
+        onConnected?.(data);
+      } catch {
+        // ignore malformed event
+      }
+    });
+
+    es.addEventListener('state_updated', (event) => {
+      consecutiveErrors = 0;
+      try {
+        const data = JSON.parse((event as MessageEvent).data) as {
+          revision: number;
+          updatedAt: string;
+        };
+        onStateUpdated(data);
+      } catch {
+        // ignore malformed event
+      }
+    });
+
+    es.onerror = () => {
+      consecutiveErrors += 1;
+      if (closedByClient || !es) return;
+      // On serverless environments (e.g. Vercel), SSE streams close on function timeout;
+      // close cleanly after repeated disconnects so the browser avoids noisy error loops.
+      if (es.readyState === EventSource.CLOSED || consecutiveErrors >= 2) {
+        try {
+          es.close();
+        } catch {
+          // ignore close errors
+        }
+      }
+    };
+  } catch {
+    return () => {};
+  }
 
   return () => {
-    es.close();
+    closedByClient = true;
+    try {
+      es?.close();
+    } catch {
+      // ignore close errors
+    }
   };
 }
 
