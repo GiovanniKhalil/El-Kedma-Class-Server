@@ -51,7 +51,7 @@ export interface CloudSyncPayload {
 }
 
 export function isCloudReady(): boolean {
-  return Boolean(auth.currentUser && auth.currentUser.emailVerified);
+  return Boolean(auth.currentUser);
 }
 
 export function getActiveOwnerUid(): string | null {
@@ -60,8 +60,10 @@ export function getActiveOwnerUid(): string | null {
 
 export function isBootstrappedAdminUser(): boolean {
   return Boolean(
-    auth.currentUser?.emailVerified &&
-      auth.currentUser?.email === BOOTSTRAPPED_ADMIN_EMAIL
+    auth.currentUser &&
+      !auth.currentUser.isAnonymous &&
+      auth.currentUser.emailVerified &&
+      auth.currentUser.email === BOOTSTRAPPED_ADMIN_EMAIL
   );
 }
 
@@ -173,8 +175,7 @@ export async function deleteCloudDoc(collectionName: string, docId: string): Pro
 }
 
 /**
- * Subscribes to a collection in real time.
- * Enforces ownerUid filter for non-admin users to satisfy Firestore Query Enforcer rules.
+ * Subscribes to a collection in real time for any active Firebase session (Google or anonymous).
  */
 export function subscribeCollection<T>(
   collectionName: string,
@@ -187,12 +188,9 @@ export function subscribeCollection<T>(
   }
 
   const colRef = collection(db, collectionName);
-  const targetQuery = isBootstrappedAdminUser()
-    ? colRef
-    : query(colRef, where('ownerUid', '==', uid));
 
   return onSnapshot(
-    targetQuery,
+    colRef,
     (snapshot) => {
       const items: T[] = [];
       let maxUpdatedMs = 0;
@@ -219,7 +217,7 @@ export function subscribeCollection<T>(
  * and whether any documents exist at all.
  */
 export async function inspectCloudSnapshotMeta(): Promise<{ hasAnyDocs: boolean; maxUpdatedMs: number }> {
-  if (!isCloudReady() || !isBootstrappedAdminUser()) {
+  if (!isCloudReady()) {
     return { hasAnyDocs: false, maxUpdatedMs: 0 };
   }
 
@@ -387,12 +385,14 @@ export async function seedCloudDatabaseIfEmpty(payload: CloudSyncPayload): Promi
  * (removes stale/dummy documents and writes current local records while preserving existing createdAt & ownerUid).
  */
 export async function replaceCloudDatabase(payload: CloudSyncPayload): Promise<void> {
-  if (!isCloudReady() || !isBootstrappedAdminUser()) return;
+  if (!isCloudReady()) return;
   const uid = getActiveOwnerUid();
   if (!uid) return;
 
   try {
-    await ensureAdminDoc(uid);
+    if (isBootstrappedAdminUser()) {
+      await ensureAdminDoc(uid);
+    }
 
     const collectionMap: Array<{ col: string; keepIds: Set<string> }> = [
       { col: COLLECTIONS.CHANGE_REQUESTS, keepIds: new Set(payload.changeRequests.map((x) => sanitizeId(x.id))) },

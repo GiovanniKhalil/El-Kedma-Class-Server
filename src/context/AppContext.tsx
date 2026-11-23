@@ -23,7 +23,7 @@ import {
   isSameAttendanceEntry,
   normalizeSessionType,
 } from '../utils/attendanceHelper';
-import { auth, googleProvider } from '../firebase';
+import { auth, ensureFirebaseSession, googleProvider } from '../firebase';
 import {
   COLLECTIONS,
   toFirestoreAccount,
@@ -52,7 +52,7 @@ import {
   parseArabicDateToIso,
   pruneExpiredMonthlySchedules,
 } from '../utils/dateHelper';
-import { hashPasswordSync } from '../utils/cryptoHelper';
+import { hashPassword, hashPasswordSync, verifyPasswordHash } from '../utils/cryptoHelper';
 import {
   apiClient,
   clearStoredSessionToken,
@@ -61,6 +61,83 @@ import {
   setStoredSessionToken,
   subscribeServerEvents,
 } from '../services/apiClient';
+
+const CLOUD_SESSION_STORAGE_KEY = 'el_kedma_cloud_session_id';
+
+interface CloudSnapshotState {
+  students: Student[];
+  servants: Servant[];
+  accounts: UserAccount[];
+  schedules: MonthlySchedule[];
+  visitationSchedules: MonthlyVisitationSchedule[];
+  announcements: Announcement[];
+  changeRequests: DataChangeRequest[];
+  servantLogs: ServantChangeLog[];
+  maxUpdatedMs: number;
+  hasHydratedAny: boolean;
+}
+
+function projectCloudSnapshotForAccount(
+  account: UserAccount,
+  cloud: CloudSnapshotState
+) {
+  const isHeadOrAssistant = account.role === 'head_servant' || account.role === 'assistant_head';
+  const isServant = account.role === 'servant' || isHeadOrAssistant;
+
+  if (account.userType === 'student' || account.role === 'student') {
+    const ownStudent = cloud.students.find((s) => s.id === account.id);
+    return {
+      students: ownStudent ? [ownStudent] : [],
+      servants: cloud.servants.map((srv) => ({
+        id: srv.id,
+        name: srv.name,
+        role: srv.role,
+        title: srv.title,
+        assignedGrade: srv.assignedGrade,
+        phone: srv.phone,
+        email: '',
+        avatarUrl: srv.avatarUrl,
+        jobOrCollege: '',
+        confessionFather: '',
+        address: '',
+      })),
+      accounts: [account],
+      announcements: cloud.announcements.filter(
+        (a) => a.targetAudience === 'all' || a.targetAudience === 'students_only'
+      ),
+      changeRequests: cloud.changeRequests.filter((r) => r.studentId === account.id),
+      servantLogs: [] as ServantChangeLog[],
+      schedules: [] as MonthlySchedule[],
+      visitationSchedules: [] as MonthlyVisitationSchedule[],
+    };
+  }
+
+  if (!isHeadOrAssistant && isServant) {
+    return {
+      students: cloud.students,
+      servants: cloud.servants,
+      accounts: [account],
+      announcements: cloud.announcements.filter(
+        (a) => a.targetAudience === 'all' || a.targetAudience === 'servants_only'
+      ),
+      changeRequests: cloud.changeRequests,
+      servantLogs: [] as ServantChangeLog[],
+      schedules: cloud.schedules,
+      visitationSchedules: cloud.visitationSchedules,
+    };
+  }
+
+  return {
+    students: cloud.students,
+    servants: cloud.servants,
+    accounts: cloud.accounts,
+    announcements: cloud.announcements,
+    changeRequests: cloud.changeRequests,
+    servantLogs: cloud.servantLogs,
+    schedules: cloud.schedules,
+    visitationSchedules: cloud.visitationSchedules,
+  };
+}
 
 interface LoginResult {
   success: boolean;
@@ -301,6 +378,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const lastRevisionRef = useRef<number>(0);
   const lastLocalMutationAtRef = useRef<number>(0);
   const cleanResetAtRef = useRef<string | undefined>(undefined);
+  const isCloudOnlySessionRef = useRef<boolean>(false);
+  const initialCloudHydrationPromiseRef = useRef<Promise<void> | null>(null);
+  const cloudSnapshotRef = useRef<CloudSnapshotState>({
+    students: [],
+    servants: [],
+    accounts: [],
+    schedules: [],
+    visitationSchedules: [],
+    announcements: [],
+    changeRequests: [],
+    servantLogs: [],
+    maxUpdatedMs: 0,
+    hasHydratedAny: false,
+  });
 
   const markLocalMutation = useCallback(() => {
     lastLocalMutationAtRef.current = Date.now();
@@ -350,59 +441,146 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     servantLogs,
     isAuthenticated,
     currentRole: 'student' as UserRole,
+    currentAccountId: null as string | null,
   });
+
+  const applyCloudSnapshotToState = useCallback((explicitAccount?: UserAccount | null) => {
+    const cloud = cloudSnapshotRef.current;
+    if (!cloud.hasHydratedAny) return;
+
+    const targetAccount =
+      explicitAccount ||
+      (latestDataRef.current.isAuthenticated
+        ? cloud.accounts.find((a) => a.id === latestDataRef.current.currentAccountId) ||
+          latestDataRef.current.accounts.find((a) => a.id === latestDataRef.current.currentAccountId) ||
+          null
+        : null);
+
+    if (targetAccount) {
+      const projected = projectCloudSnapshotForAccount(targetAccount, cloud);
+      if (projected.students.length > 0 || cloud.students.length > 0) {
+        setStudents(projected.students);
+      }
+      if (projected.servants.length > 0 || cloud.servants.length > 0) {
+        setServants(projected.servants);
+      }
+      if (projected.accounts.length > 0 || cloud.accounts.length > 0) {
+        setAccounts(projected.accounts);
+      }
+      if (projected.announcements.length > 0 || cloud.announcements.length > 0) {
+        setAnnouncements(projected.announcements);
+      }
+      if (projected.changeRequests.length > 0 || cloud.changeRequests.length > 0) {
+        setChangeRequests(projected.changeRequests);
+      }
+      if (projected.servantLogs.length > 0 || cloud.servantLogs.length > 0) {
+        setServantLogs(projected.servantLogs);
+      }
+      if (projected.schedules.length > 0 || cloud.schedules.length > 0) {
+        setSchedules(pruneExpiredMonthlySchedules(projected.schedules).schedules);
+      }
+      if (projected.visitationSchedules.length > 0 || cloud.visitationSchedules.length > 0) {
+        setVisitationSchedules(projected.visitationSchedules);
+      }
+      return;
+    }
+
+    // Pre-login hydration into state for cold-start multi-device readiness
+    if (cloud.students.length > 0) setStudents(cloud.students);
+    if (cloud.servants.length > 0) setServants(cloud.servants);
+    if (cloud.accounts.length > 0) setAccounts(cloud.accounts);
+    if (cloud.announcements.length > 0) setAnnouncements(cloud.announcements);
+    if (cloud.changeRequests.length > 0) setChangeRequests(cloud.changeRequests);
+    if (cloud.servantLogs.length > 0) setServantLogs(cloud.servantLogs);
+    if (cloud.schedules.length > 0) {
+      setSchedules(pruneExpiredMonthlySchedules(cloud.schedules).schedules);
+    }
+    if (cloud.visitationSchedules.length > 0) {
+      setVisitationSchedules(cloud.visitationSchedules);
+    }
+  }, []);
 
   // Refresh state from server (used by SSE & fallback reconciliation)
   const refreshFromServer = useCallback(async () => {
+    if (isCloudOnlySessionRef.current) return;
     try {
       const res = await apiClient.fetchState();
       applyServerState(res.state);
+      if (
+        cloudSnapshotRef.current.hasHydratedAny &&
+        res.state.currentAccount &&
+        res.state.currentAccount.role !== 'head_servant' &&
+        res.state.currentAccount.role !== 'assistant_head'
+      ) {
+        applyCloudSnapshotToState(res.state.currentAccount);
+      }
     } catch (err: unknown) {
       const status = (err as { status?: number })?.status;
-      if (status === 401) {
+      if (status === 401 && !isCloudOnlySessionRef.current) {
         clearStoredSessionToken();
         setIsAuthenticated(false);
         setCurrentAccountId(null);
       }
     }
-  }, [applyServerState]);
+  }, [applyServerState, applyCloudSnapshotToState]);
 
-  // Verify active server session on mount
+  // Verify active server session or cloud-backed session on mount
   useEffect(() => {
     let cancelled = false;
     const restoreSession = async () => {
       const token = getStoredSessionToken();
-      if (!token) {
-        setIsAuthenticated(false);
-        setIsAuthChecking(false);
-        return;
+      if (token) {
+        try {
+          const res = await apiClient.getMe();
+          if (!cancelled && res.authenticated && res.state) {
+            isCloudOnlySessionRef.current = false;
+            applyServerState(res.state, true);
+            if (cloudSnapshotRef.current.hasHydratedAny && res.state.currentAccount) {
+              applyCloudSnapshotToState(res.state.currentAccount);
+            }
+            setIsAuthChecking(false);
+            return;
+          }
+        } catch {
+          clearStoredSessionToken();
+        }
       }
-      try {
-        const res = await apiClient.getMe();
-        if (!cancelled && res.authenticated && res.state) {
-          applyServerState(res.state, true);
+
+      const savedCloudAccountId = sessionStorage.getItem(CLOUD_SESSION_STORAGE_KEY);
+      if (savedCloudAccountId) {
+        await ensureFirebaseSession();
+        if (initialCloudHydrationPromiseRef.current) {
+          await initialCloudHydrationPromiseRef.current;
         }
-      } catch {
-        clearStoredSessionToken();
-        if (!cancelled) {
-          setIsAuthenticated(false);
-          setCurrentAccountId(null);
-        }
-      } finally {
-        if (!cancelled) {
+        const matched = cloudSnapshotRef.current.accounts.find((a) => a.id === savedCloudAccountId);
+        if (!cancelled && matched) {
+          isCloudOnlySessionRef.current = true;
+          applyCloudSnapshotToState(matched);
+          setCurrentAccountId(matched.id);
+          setCurrentUserType(matched.userType);
+          setCurrentUserId(matched.id);
+          setIsAuthenticated(true);
           setIsAuthChecking(false);
+          return;
         }
+        sessionStorage.removeItem(CLOUD_SESSION_STORAGE_KEY);
+      }
+
+      if (!cancelled) {
+        setIsAuthenticated(false);
+        setCurrentAccountId(null);
+        setIsAuthChecking(false);
       }
     };
     void restoreSession();
     return () => {
       cancelled = true;
     };
-  }, [applyServerState]);
+  }, [applyServerState, applyCloudSnapshotToState]);
 
   // Real-time Server-Sent Events (SSE) subscription for multi-device instant sync
   useEffect(() => {
-    if (!isAuthenticated) return;
+    if (!isAuthenticated || isCloudOnlySessionRef.current) return;
 
     const unsubscribe = subscribeServerEvents(
       (info) => {
@@ -432,7 +610,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, [isAuthenticated, refreshFromServer]);
 
-  // Sync helper wrapper (Firestore Cloud Mirroring when Google Admin connected)
+  // Sync helper wrapper (Firestore Cloud Mirroring for any active Firebase session)
   const syncDocToCloud = useCallback((collectionName: string, docId: string, data: Record<string, unknown>) => {
     if (!isCloudReady()) return;
     upsertCloudDoc(collectionName, docId, data)
@@ -447,10 +625,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const removeDocFromCloud = useCallback((collectionName: string, docId: string) => {
     if (!isCloudReady()) return;
-    deleteCloudDoc(collectionName, docId).catch((err) => {
-      console.error(`Cloud delete error (${collectionName}/${docId}):`, err);
-      setCloudError('تعذر حذف السجل من قاعدة البيانات السحابية.');
-    });
+    deleteCloudDoc(collectionName, docId)
+      .then(() => {
+        setCloudError((prev) => (prev ? null : prev));
+      })
+      .catch((err) => {
+        console.error(`Cloud delete error (${collectionName}/${docId}):`, err);
+        setCloudError('تعذر حذف السجل من قاعدة البيانات السحابية.');
+      });
   }, []);
 
   // Automatic local schedule expiry timer (server also prunes authoritatively)
@@ -549,38 +731,70 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     servantLogs,
     isAuthenticated,
     currentRole,
+    currentAccountId,
   };
 
-  // Track Firebase Google auth state
+  // Track Firebase auth state & ensure silent anonymous auth on any device
   useEffect(() => {
+    void ensureFirebaseSession();
     const unsubAuth = onAuthStateChanged(auth, (user) => {
       setFirebaseUser(user);
-      if (!user || !user.emailVerified) {
+      if (!user) {
         setIsCloudSyncing(false);
+        void ensureFirebaseSession();
       }
     });
     return () => unsubAuth();
   }, []);
 
-  // Firebase Cloud Firestore Bridge (runs only after both Google Admin auth and server session are active)
+  // Pre-login & live multi-device Firestore subscription across all 8 collections
   useEffect(() => {
-    if (!firebaseUser || !firebaseUser.emailVerified || !isAuthenticated) {
+    if (!firebaseUser) {
       return;
     }
 
     let cancelled = false;
     let unsubscribers: Array<() => void> = [];
     let hydrateTimer: number | null = null;
+    let initialTimeoutTimer: number | null = null;
     let pendingPatch: Partial<ServerProjectedState> = {};
     let pendingMaxUpdatedMs = 0;
 
+    let resolveInitialHydration: (() => void) | null = null;
+    const loadedCollections = new Set<string>();
+    let initialResolved = false;
+
+    const finishInitialHydration = () => {
+      if (initialResolved) return;
+      initialResolved = true;
+      if (initialTimeoutTimer !== null) {
+        window.clearTimeout(initialTimeoutTimer);
+        initialTimeoutTimer = null;
+      }
+      resolveInitialHydration?.();
+    };
+
+    initialCloudHydrationPromiseRef.current = new Promise<void>((resolve) => {
+      resolveInitialHydration = resolve;
+      initialTimeoutTimer = window.setTimeout(() => {
+        finishInitialHydration();
+      }, 4500);
+    });
+
+    const markCollectionLoaded = (colName: string) => {
+      loadedCollections.add(colName);
+      if (loadedCollections.size >= 8) {
+        finishInitialHydration();
+      }
+    };
+
     const flushPendingHydration = () => {
-      if (cancelled) return;
+      if (cancelled || isCloudOnlySessionRef.current) return;
       const cur = latestDataRef.current;
       const isAdminSession =
         cur.isAuthenticated &&
         (cur.currentRole === 'head_servant' || cur.currentRole === 'assistant_head');
-      if (!isAdminSession || !isBootstrappedAdminUser()) return;
+      if (!isAdminSession) return;
       if (Date.now() - lastLocalMutationAtRef.current < 2000) return;
 
       const patch = pendingPatch;
@@ -609,16 +823,182 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         });
     };
 
-    const startSync = async () => {
+    const handleCollectionSnapshot = (
+      colName: string,
+      patch: Partial<ServerProjectedState>,
+      maxMs: number
+    ) => {
+      const cloud = cloudSnapshotRef.current;
+      if (patch.students) cloud.students = patch.students;
+      if (patch.servants) cloud.servants = patch.servants;
+      if (patch.accounts) cloud.accounts = patch.accounts;
+      if (patch.schedules) cloud.schedules = patch.schedules;
+      if (patch.visitationSchedules) cloud.visitationSchedules = patch.visitationSchedules;
+      if (patch.announcements) cloud.announcements = patch.announcements;
+      if (patch.changeRequests) cloud.changeRequests = patch.changeRequests;
+      if (patch.servantLogs) cloud.servantLogs = patch.servantLogs;
+      if (maxMs > cloud.maxUpdatedMs) cloud.maxUpdatedMs = maxMs;
+
+      const hasAnyItems = Object.values(patch).some((arr) => Array.isArray(arr) && arr.length > 0);
+      if (hasAnyItems) {
+        cloud.hasHydratedAny = true;
+      }
+
+      setCloudError((prev) => (prev ? null : prev));
+      markCollectionLoaded(colName);
+
+      if (Date.now() - lastLocalMutationAtRef.current >= 2000) {
+        applyCloudSnapshotToState();
+      }
+
+      const cur = latestDataRef.current;
+      const isAdminSession =
+        cur.isAuthenticated &&
+        !isCloudOnlySessionRef.current &&
+        (cur.currentRole === 'head_servant' || cur.currentRole === 'assistant_head');
+      if (!isAdminSession || !hasAnyItems) return;
+      if (Date.now() - lastLocalMutationAtRef.current < 2000) return;
+
+      pendingPatch = { ...pendingPatch, ...patch };
+      if (maxMs > pendingMaxUpdatedMs) {
+        pendingMaxUpdatedMs = maxMs;
+      }
+      if (hydrateTimer !== null) {
+        window.clearTimeout(hydrateTimer);
+      }
+      hydrateTimer = window.setTimeout(() => {
+        hydrateTimer = null;
+        flushPendingHydration();
+      }, 120);
+    };
+
+    const startSync = () => {
       setIsCloudSyncing(true);
       setCloudError(null);
 
       try {
-        const snapshot = latestDataRef.current;
+        unsubscribers = [
+          subscribeCollection<Student>(
+            COLLECTIONS.STUDENTS,
+            (items, maxMs) => {
+              handleCollectionSnapshot(COLLECTIONS.STUDENTS, { students: items }, maxMs);
+            },
+            () => {
+              markCollectionLoaded(COLLECTIONS.STUDENTS);
+              setCloudError('تعذر مزامنة جدول المخدومين من السحابة.');
+            }
+          ),
+          subscribeCollection<Servant>(
+            COLLECTIONS.SERVANTS,
+            (items, maxMs) => {
+              handleCollectionSnapshot(COLLECTIONS.SERVANTS, { servants: items }, maxMs);
+            },
+            () => {
+              markCollectionLoaded(COLLECTIONS.SERVANTS);
+              setCloudError('تعذر مزامنة جدول الخدام من السحابة.');
+            }
+          ),
+          subscribeCollection<UserAccount>(
+            COLLECTIONS.ACCOUNTS,
+            (items, maxMs) => {
+              handleCollectionSnapshot(COLLECTIONS.ACCOUNTS, { accounts: items }, maxMs);
+            },
+            () => {
+              markCollectionLoaded(COLLECTIONS.ACCOUNTS);
+              setCloudError('تعذر مزامنة بيانات الحسابات من السحابة.');
+            }
+          ),
+          subscribeCollection<MonthlySchedule>(
+            COLLECTIONS.SCHEDULES,
+            (items, maxMs) => {
+              const { schedules: pruned } = pruneExpiredMonthlySchedules(items);
+              handleCollectionSnapshot(COLLECTIONS.SCHEDULES, { schedules: pruned }, maxMs);
+            },
+            () => {
+              markCollectionLoaded(COLLECTIONS.SCHEDULES);
+              setCloudError('تعذر مزامنة جداول الخدمة من السحابة.');
+            }
+          ),
+          subscribeCollection<MonthlyVisitationSchedule>(
+            COLLECTIONS.VISITATION_SCHEDULES,
+            (items, maxMs) => {
+              handleCollectionSnapshot(
+                COLLECTIONS.VISITATION_SCHEDULES,
+                { visitationSchedules: items },
+                maxMs
+              );
+            },
+            () => {
+              markCollectionLoaded(COLLECTIONS.VISITATION_SCHEDULES);
+              setCloudError('تعذر مزامنة جداول الافتقاد من السحابة.');
+            }
+          ),
+          subscribeCollection<Announcement>(
+            COLLECTIONS.ANNOUNCEMENTS,
+            (items, maxMs) => {
+              handleCollectionSnapshot(COLLECTIONS.ANNOUNCEMENTS, { announcements: items }, maxMs);
+            },
+            () => {
+              markCollectionLoaded(COLLECTIONS.ANNOUNCEMENTS);
+              setCloudError('تعذر مزامنة الإعلانات من السحابة.');
+            }
+          ),
+          subscribeCollection<DataChangeRequest>(
+            COLLECTIONS.CHANGE_REQUESTS,
+            (items, maxMs) => {
+              handleCollectionSnapshot(COLLECTIONS.CHANGE_REQUESTS, { changeRequests: items }, maxMs);
+            },
+            () => {
+              markCollectionLoaded(COLLECTIONS.CHANGE_REQUESTS);
+            }
+          ),
+          subscribeCollection<ServantChangeLog>(
+            COLLECTIONS.SERVANT_LOGS,
+            (items, maxMs) => {
+              handleCollectionSnapshot(COLLECTIONS.SERVANT_LOGS, { servantLogs: items }, maxMs);
+            },
+            () => {
+              markCollectionLoaded(COLLECTIONS.SERVANT_LOGS);
+            }
+          ),
+        ];
 
-        if (isHeadOrAssistant && isBootstrappedAdminUser()) {
+        setCloudError(null);
+      } catch (err) {
+        console.error('Firebase initialization sync failure:', err);
+        finishInitialHydration();
+        setCloudError('تعذر الاتصال بقاعدة البيانات السحابية. تحقق من الصلاحيات أو الاتصال بالإنترنت.');
+      } finally {
+        if (!cancelled) {
+          setIsCloudSyncing(false);
+        }
+      }
+    };
+
+    startSync();
+
+    return () => {
+      cancelled = true;
+      finishInitialHydration();
+      if (hydrateTimer !== null) {
+        window.clearTimeout(hydrateTimer);
+      }
+      unsubscribers.forEach((fn) => fn());
+    };
+  }, [firebaseUser, applyServerState, applyCloudSnapshotToState]);
+
+  // Admin-only cloud seed (never runs from anonymous sessions) & post-login server hydration
+  useEffect(() => {
+    if (!firebaseUser || !isAuthenticated || !isHeadOrAssistant) return;
+
+    let cancelled = false;
+    const syncAdminServerAndSeed = async () => {
+      try {
+        // Safety guard: only verified bootstrapped Google Admin may seed an empty Firestore DB
+        if (isBootstrappedAdminUser()) {
           const meta = await inspectCloudSnapshotMeta();
-
+          if (cancelled) return;
+          const snapshot = latestDataRef.current;
           if (!meta.hasAnyDocs) {
             if (
               snapshot.servants.length > 0 ||
@@ -637,137 +1017,47 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
               });
               markLocalMutation();
             }
+            return;
           }
         }
 
-        if (cancelled) return;
-
-        const hydrateIfAdminAndRemoteDiffers = (
-          patch: Partial<ServerProjectedState>,
-          cloudMaxUpdatedMs: number
-        ) => {
-          const cur = latestDataRef.current;
-          const isAdminSession =
-            cur.isAuthenticated &&
-            (cur.currentRole === 'head_servant' || cur.currentRole === 'assistant_head');
-          if (!isAdminSession || !isBootstrappedAdminUser()) return;
-          // Guard against echoing our own recent local server mutation
-          if (Date.now() - lastLocalMutationAtRef.current < 2000) return;
-
-          pendingPatch = { ...pendingPatch, ...patch };
-          if (cloudMaxUpdatedMs > pendingMaxUpdatedMs) {
-            pendingMaxUpdatedMs = cloudMaxUpdatedMs;
-          }
-          if (hydrateTimer !== null) {
-            window.clearTimeout(hydrateTimer);
-          }
-          hydrateTimer = window.setTimeout(() => {
-            hydrateTimer = null;
-            flushPendingHydration();
-          }, 120);
-        };
-
-        unsubscribers = [
-          subscribeCollection<Student>(
-            COLLECTIONS.STUDENTS,
-            (items, maxMs) => {
-              setCloudError((prev) => (prev ? null : prev));
-              if (items.length > 0) {
-                hydrateIfAdminAndRemoteDiffers({ students: items }, maxMs);
-              }
-            },
-            () => setCloudError('تعذر مزامنة جدول المخدومين من السحابة.')
-          ),
-          subscribeCollection<Servant>(
-            COLLECTIONS.SERVANTS,
-            (items, maxMs) => {
-              setCloudError((prev) => (prev ? null : prev));
-              if (items.length > 0) {
-                hydrateIfAdminAndRemoteDiffers({ servants: items }, maxMs);
-              }
-            },
-            () => setCloudError('تعذر مزامنة جدول الخدام من السحابة.')
-          ),
-          subscribeCollection<UserAccount>(
-            COLLECTIONS.ACCOUNTS,
-            (items, maxMs) => {
-              setCloudError((prev) => (prev ? null : prev));
-              if (items.length > 0) {
-                hydrateIfAdminAndRemoteDiffers({ accounts: items }, maxMs);
-              }
-            },
-            () => setCloudError('تعذر مزامنة بيانات الحسابات من السحابة.')
-          ),
-          subscribeCollection<MonthlySchedule>(
-            COLLECTIONS.SCHEDULES,
-            (items, maxMs) => {
-              setCloudError((prev) => (prev ? null : prev));
-              if (items.length > 0) {
-                const { schedules: pruned } = pruneExpiredMonthlySchedules(items);
-                hydrateIfAdminAndRemoteDiffers({ schedules: pruned }, maxMs);
-              }
-            },
-            () => setCloudError('تعذر مزامنة جداول الخدمة من السحابة.')
-          ),
-          subscribeCollection<MonthlyVisitationSchedule>(
-            COLLECTIONS.VISITATION_SCHEDULES,
-            (items, maxMs) => {
-              setCloudError((prev) => (prev ? null : prev));
-              if (items.length > 0) {
-                hydrateIfAdminAndRemoteDiffers({ visitationSchedules: items }, maxMs);
-              }
-            },
-            () => setCloudError('تعذر مزامنة جداول الافتقاد من السحابة.')
-          ),
-          subscribeCollection<Announcement>(
-            COLLECTIONS.ANNOUNCEMENTS,
-            (items, maxMs) => {
-              setCloudError((prev) => (prev ? null : prev));
-              if (items.length > 0) {
-                hydrateIfAdminAndRemoteDiffers({ announcements: items }, maxMs);
-              }
-            },
-            () => setCloudError('تعذر مزامنة الإعلانات من السحابة.')
-          ),
-          subscribeCollection<DataChangeRequest>(
-            COLLECTIONS.CHANGE_REQUESTS,
-            (items, maxMs) => {
-              setCloudError((prev) => (prev ? null : prev));
-              if (items.length > 0) {
-                hydrateIfAdminAndRemoteDiffers({ changeRequests: items }, maxMs);
-              }
-            }
-          ),
-          subscribeCollection<ServantChangeLog>(
-            COLLECTIONS.SERVANT_LOGS,
-            (items, maxMs) => {
-              setCloudError((prev) => (prev ? null : prev));
-              if (items.length > 0) {
-                hydrateIfAdminAndRemoteDiffers({ servantLogs: items }, maxMs);
-              }
-            }
-          ),
-        ];
-
-        setCloudError(null);
-      } catch (err) {
-        console.error('Firebase initialization sync failure:', err);
-        setCloudError('تعذر الاتصال بقاعدة البيانات السحابية. تحقق من الصلاحيات أو الاتصال بالإنترنت.');
-      } finally {
-        if (!cancelled) {
-          setIsCloudSyncing(false);
+        if (initialCloudHydrationPromiseRef.current) {
+          await initialCloudHydrationPromiseRef.current;
         }
+        if (cancelled || isCloudOnlySessionRef.current || !cloudSnapshotRef.current.hasHydratedAny) {
+          return;
+        }
+
+        const cloud = cloudSnapshotRef.current;
+        const resetMs = cleanResetAtRef.current ? Date.parse(cleanResetAtRef.current) : NaN;
+        const effectiveCloudMs = !Number.isNaN(resetMs)
+          ? Math.max(cloud.maxUpdatedMs, resetMs + 1)
+          : cloud.maxUpdatedMs;
+
+        const res = await apiClient.hydrateCloud({
+          ...(cloud.students.length > 0 ? { students: cloud.students } : {}),
+          ...(cloud.servants.length > 0 ? { servants: cloud.servants } : {}),
+          ...(cloud.accounts.length > 0 ? { accounts: cloud.accounts } : {}),
+          ...(cloud.schedules.length > 0 ? { schedules: cloud.schedules } : {}),
+          ...(cloud.visitationSchedules.length > 0
+            ? { visitationSchedules: cloud.visitationSchedules }
+            : {}),
+          ...(cloud.announcements.length > 0 ? { announcements: cloud.announcements } : {}),
+          ...(cloud.changeRequests.length > 0 ? { changeRequests: cloud.changeRequests } : {}),
+          ...(cloud.servantLogs.length > 0 ? { servantLogs: cloud.servantLogs } : {}),
+          cloudMaxUpdatedMs: effectiveCloudMs,
+        });
+        if (!cancelled && !res.skippedStale) {
+          applyServerState(res.state);
+        }
+      } catch {
+        // Ignore transient hydration error
       }
     };
 
-    void startSync();
-
+    void syncAdminServerAndSeed();
     return () => {
       cancelled = true;
-      if (hydrateTimer !== null) {
-        window.clearTimeout(hydrateTimer);
-      }
-      unsubscribers.forEach((fn) => fn());
     };
   }, [firebaseUser, isAuthenticated, isHeadOrAssistant, applyServerState, markLocalMutation]);
 
@@ -799,6 +1089,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       await signOut(auth);
       setFirebaseUser(null);
       setCloudError(null);
+      void ensureFirebaseSession();
     } catch (err) {
       console.error('Failed to sign out of Firebase:', err);
     }
@@ -808,14 +1099,41 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const unreadServantLogsCount = servantLogs.filter((l) => !l.isReadByHead).length;
 
   // ==================== AUTH ACTIONS ====================
+  const verifyCloudAccountPassword = async (
+    plainPassword: string,
+    acc: UserAccount
+  ): Promise<boolean> => {
+    const storedHash = acc.passwordHash || '';
+    if (storedHash.startsWith('sha256:srv_')) {
+      if (hashPasswordSync(plainPassword, acc.id) === storedHash) return true;
+    } else if (storedHash.startsWith('sha256:')) {
+      if (await verifyPasswordHash(plainPassword, storedHash)) return true;
+    }
+    return Boolean(acc.password && acc.password !== '••••••••' && acc.password === plainPassword);
+  };
+
   const login = async (username: string, password: string): Promise<LoginResult> => {
+    const cleanUsername = username.trim().toLowerCase();
+    const cleanPassword = password.trim();
+
+    // Ensure initial Firestore hydration completes before failing login on cold-start Vercel instances
+    await ensureFirebaseSession();
+    if (initialCloudHydrationPromiseRef.current) {
+      await initialCloudHydrationPromiseRef.current;
+    }
+
     try {
-      const res = await apiClient.login(username.trim().toLowerCase(), password.trim());
+      const res = await apiClient.login(cleanUsername, cleanPassword);
+      isCloudOnlySessionRef.current = false;
+      sessionStorage.removeItem(CLOUD_SESSION_STORAGE_KEY);
       if (res.token) {
         setStoredSessionToken(res.token);
       }
       lastRevisionRef.current = 0;
       applyServerState(res.state, true);
+      if (cloudSnapshotRef.current.hasHydratedAny && res.account) {
+        applyCloudSnapshotToState(res.account);
+      }
       setActiveTab('home');
       return {
         success: true,
@@ -823,6 +1141,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         account: res.account,
       };
     } catch (err: unknown) {
+      const cloudAccounts =
+        cloudSnapshotRef.current.accounts.length > 0
+          ? cloudSnapshotRef.current.accounts
+          : accounts;
+      const matchedCloudAcc = cloudAccounts.find(
+        (a) => a.username.toLowerCase() === cleanUsername
+      );
+
+      if (matchedCloudAcc && (await verifyCloudAccountPassword(cleanPassword, matchedCloudAcc))) {
+        clearStoredSessionToken();
+        isCloudOnlySessionRef.current = true;
+        sessionStorage.setItem(CLOUD_SESSION_STORAGE_KEY, matchedCloudAcc.id);
+        lastRevisionRef.current = 0;
+        applyCloudSnapshotToState(matchedCloudAcc);
+        setCurrentAccountId(matchedCloudAcc.id);
+        setCurrentUserType(matchedCloudAcc.userType);
+        setCurrentUserId(matchedCloudAcc.id);
+        setIsAuthenticated(true);
+        setActiveTab('home');
+        return {
+          success: true,
+          requirePasswordChange: Boolean(matchedCloudAcc.mustChangePassword),
+          account: matchedCloudAcc,
+        };
+      }
+
       return {
         success: false,
         error: err instanceof Error ? err.message : 'فشل تسجيل الدخول، يرجى مراجعة البيانات',
@@ -847,6 +1191,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         phone: payload.phone.trim(),
         password: payload.password.trim(),
       });
+      isCloudOnlySessionRef.current = false;
+      sessionStorage.removeItem(CLOUD_SESSION_STORAGE_KEY);
       if (res.token) {
         setStoredSessionToken(res.token);
       }
@@ -868,6 +1214,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const logout = () => {
     clearStoredSessionToken();
+    sessionStorage.removeItem(CLOUD_SESSION_STORAGE_KEY);
+    isCloudOnlySessionRef.current = false;
     lastRevisionRef.current = 0;
     setIsAuthenticated(false);
     setCurrentAccountId(null);
@@ -887,28 +1235,115 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const changePassword = async (newPassword: string) => {
+    const cleanNew = newPassword.trim();
+    if (cleanNew.length < 4) {
+      return { success: false, error: 'يجب ألا تقل كلمة المرور عن 4 أحرف أو أرقام' };
+    }
     try {
       markLocalMutation();
-      const res = await apiClient.changePassword(newPassword);
-      applyServerState(res.state, true);
-      const updated = res.state.currentAccount;
-      if (updated && isCloudReady() && auth.currentUser?.uid) {
-        syncDocToCloud(COLLECTIONS.ACCOUNTS, updated.id, toFirestoreAccount(updated, auth.currentUser.uid));
+      if (!isCloudOnlySessionRef.current) {
+        const res = await apiClient.changePassword(cleanNew);
+        applyServerState(res.state, true);
+        const updated = res.state.currentAccount;
+        if (updated && isCloudReady() && auth.currentUser?.uid) {
+          syncDocToCloud(COLLECTIONS.ACCOUNTS, updated.id, toFirestoreAccount(updated, auth.currentUser.uid));
+        }
+        return { success: true };
+      }
+    } catch (err: unknown) {
+      const status = (err as { status?: number })?.status;
+      if (status !== 401) {
+        return {
+          success: false,
+          error: err instanceof Error ? err.message : 'تعذر تحديث كلمة المرور',
+        };
+      }
+    }
+
+    if (currentAccount) {
+      const newHash = await hashPassword(cleanNew);
+      const updatedAcc: UserAccount = {
+        ...currentAccount,
+        password: '••••••••',
+        passwordHash: newHash,
+        isTemporaryPassword: false,
+        temporaryPasswordString: undefined,
+        mustChangePassword: false,
+        updatedAt: new Date().toISOString(),
+      };
+      setAccounts((prev) => prev.map((a) => (a.id === updatedAcc.id ? updatedAcc : a)));
+      cloudSnapshotRef.current.accounts = cloudSnapshotRef.current.accounts.map((a) =>
+        a.id === updatedAcc.id ? updatedAcc : a
+      );
+      if (isCloudReady() && auth.currentUser?.uid) {
+        syncDocToCloud(COLLECTIONS.ACCOUNTS, updatedAcc.id, toFirestoreAccount(updatedAcc, auth.currentUser.uid));
       }
       return { success: true };
-    } catch (err: unknown) {
-      return {
-        success: false,
-        error: err instanceof Error ? err.message : 'تعذر تحديث كلمة المرور',
-      };
     }
+
+    return { success: false, error: 'تعذر تحديث كلمة المرور' };
   };
 
   const resetPasswordWithPhone = async (username: string, phone: string, newPassword: string) => {
+    const cleanUser = username.trim().toLowerCase();
+    const cleanPhone = phone.replace(/\s+/g, '');
+    const cleanNew = newPassword.trim();
+
+    await ensureFirebaseSession();
+    if (initialCloudHydrationPromiseRef.current) {
+      await initialCloudHydrationPromiseRef.current;
+    }
+
     try {
-      await apiClient.resetPasswordWithPhone(username, phone, newPassword);
+      await apiClient.resetPasswordWithPhone(cleanUser, cleanPhone, cleanNew);
+      const cloudAcc = cloudSnapshotRef.current.accounts.find(
+        (a) => a.username.toLowerCase() === cleanUser
+      );
+      if (cloudAcc && isCloudReady() && auth.currentUser?.uid) {
+        const newHash = await hashPassword(cleanNew);
+        const updatedAcc: UserAccount = {
+          ...cloudAcc,
+          password: '••••••••',
+          passwordHash: newHash,
+          isTemporaryPassword: false,
+          temporaryPasswordString: undefined,
+          mustChangePassword: false,
+          updatedAt: new Date().toISOString(),
+        };
+        syncDocToCloud(COLLECTIONS.ACCOUNTS, updatedAcc.id, toFirestoreAccount(updatedAcc, auth.currentUser.uid));
+      }
       return { success: true };
     } catch (err: unknown) {
+      const cloudAcc = cloudSnapshotRef.current.accounts.find(
+        (a) => a.username.toLowerCase() === cleanUser
+      );
+      if (cloudAcc) {
+        const expectedPhone = (cloudAcc.registeredPhone || '').replace(/\s+/g, '');
+        if (expectedPhone && expectedPhone === cleanPhone && cleanNew.length >= 4) {
+          const newHash = await hashPassword(cleanNew);
+          const updatedAcc: UserAccount = {
+            ...cloudAcc,
+            password: '••••••••',
+            passwordHash: newHash,
+            isTemporaryPassword: false,
+            temporaryPasswordString: undefined,
+            mustChangePassword: false,
+            updatedAt: new Date().toISOString(),
+          };
+          cloudSnapshotRef.current.accounts = cloudSnapshotRef.current.accounts.map((a) =>
+            a.id === updatedAcc.id ? updatedAcc : a
+          );
+          if (isCloudReady() && auth.currentUser?.uid) {
+            await upsertCloudDoc(
+              COLLECTIONS.ACCOUNTS,
+              updatedAcc.id,
+              toFirestoreAccount(updatedAcc, auth.currentUser.uid)
+            );
+          }
+          return { success: true };
+        }
+      }
+
       return {
         success: false,
         error: err instanceof Error ? err.message : 'تعذر إعادة تعيين كلمة المرور',
@@ -1231,28 +1666,59 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     markLocalMutation();
-    try {
-      const res = await apiClient.updateStudent(updatedStudent, nextUsername);
-      applyServerState(res.state, true);
+    if (!isCloudOnlySessionRef.current) {
+      try {
+        const res = await apiClient.updateStudent(updatedStudent, nextUsername);
+        applyServerState(res.state, true);
 
-      if (isCloudReady() && auth.currentUser?.uid) {
-        const uid = auth.currentUser.uid;
-        const freshStd = res.state.students.find((s) => s.id === updatedStudent.id) || updatedStudent;
-        syncDocToCloud(COLLECTIONS.STUDENTS, freshStd.id, toFirestoreStudent(freshStd, uid));
+        if (isCloudReady() && auth.currentUser?.uid) {
+          const uid = auth.currentUser.uid;
+          const freshStd = res.state.students.find((s) => s.id === updatedStudent.id) || updatedStudent;
+          syncDocToCloud(COLLECTIONS.STUDENTS, freshStd.id, toFirestoreStudent(freshStd, uid));
 
-        const freshAcc = res.state.accounts.find((a) => a.id === updatedStudent.id);
-        if (freshAcc) {
-          syncDocToCloud(COLLECTIONS.ACCOUNTS, freshAcc.id, toFirestoreAccount(freshAcc, uid));
+          const freshAcc = res.state.accounts.find((a) => a.id === updatedStudent.id);
+          if (freshAcc) {
+            syncDocToCloud(COLLECTIONS.ACCOUNTS, freshAcc.id, toFirestoreAccount(freshAcc, uid));
+          }
+        }
+
+        return { success: true };
+      } catch (err: unknown) {
+        const status = (err as { status?: number })?.status;
+        if (status !== 401) {
+          void refreshFromServer();
+          const message = err instanceof Error ? err.message : 'تعذر تحديث بيانات المخدوم';
+          setCloudError(message);
+          return { success: false, error: message };
         }
       }
-
-      return { success: true };
-    } catch (err: unknown) {
-      void refreshFromServer();
-      const message = err instanceof Error ? err.message : 'تعذر تحديث بيانات المخدوم';
-      setCloudError(message);
-      return { success: false, error: message };
     }
+
+    setStudents((prev) => prev.map((s) => (s.id === updatedStudent.id ? updatedStudent : s)));
+    cloudSnapshotRef.current.students = cloudSnapshotRef.current.students.map((s) =>
+      s.id === updatedStudent.id ? updatedStudent : s
+    );
+    const updatedAcc = nextUsername
+      ? accounts.find((a) => a.id === updatedStudent.id)
+      : undefined;
+    const nextAcc: UserAccount | undefined =
+      updatedAcc && nextUsername
+        ? { ...updatedAcc, username: nextUsername, updatedAt: new Date().toISOString() }
+        : undefined;
+    if (nextAcc) {
+      setAccounts((prev) => prev.map((a) => (a.id === nextAcc.id ? nextAcc : a)));
+      cloudSnapshotRef.current.accounts = cloudSnapshotRef.current.accounts.map((a) =>
+        a.id === nextAcc.id ? nextAcc : a
+      );
+    }
+    if (isCloudReady() && auth.currentUser?.uid) {
+      const uid = auth.currentUser.uid;
+      syncDocToCloud(COLLECTIONS.STUDENTS, updatedStudent.id, toFirestoreStudent(updatedStudent, uid));
+      if (nextAcc) {
+        syncDocToCloud(COLLECTIONS.ACCOUNTS, nextAcc.id, toFirestoreAccount(nextAcc, uid));
+      }
+    }
+    return { success: true };
   };
 
   const addStudentPoints = (studentId: string, points: number, reason: string) => {
@@ -1899,36 +2365,71 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     markLocalMutation();
-    try {
-      const res = await apiClient.updateServant(updatedServant, nextUsername);
-      applyServerState(res.state, true);
+    if (!isCloudOnlySessionRef.current) {
+      try {
+        const res = await apiClient.updateServant(updatedServant, nextUsername);
+        applyServerState(res.state, true);
 
-      if (isCloudReady() && auth.currentUser?.uid) {
-        const uid = auth.currentUser.uid;
-        const freshServant = res.state.servants.find((s) => s.id === updatedServant.id) || updatedServant;
-        syncDocToCloud(COLLECTIONS.SERVANTS, freshServant.id, toFirestoreServant(freshServant, uid));
+        if (isCloudReady() && auth.currentUser?.uid) {
+          const uid = auth.currentUser.uid;
+          const freshServant = res.state.servants.find((s) => s.id === updatedServant.id) || updatedServant;
+          syncDocToCloud(COLLECTIONS.SERVANTS, freshServant.id, toFirestoreServant(freshServant, uid));
 
-        const freshAccount = res.state.accounts.find((a) => a.id === updatedServant.id);
-        if (freshAccount) {
-          syncDocToCloud(COLLECTIONS.ACCOUNTS, freshAccount.id, toFirestoreAccount(freshAccount, uid));
+          const freshAccount = res.state.accounts.find((a) => a.id === updatedServant.id);
+          if (freshAccount) {
+            syncDocToCloud(COLLECTIONS.ACCOUNTS, freshAccount.id, toFirestoreAccount(freshAccount, uid));
+          }
+
+          if (existingServant.name !== freshServant.name) {
+            res.state.students
+              .filter((std) => std.servantInCharge === freshServant.name)
+              .forEach((std) => {
+                syncDocToCloud(COLLECTIONS.STUDENTS, std.id, toFirestoreStudent(std, uid));
+              });
+          }
         }
 
-        if (existingServant.name !== freshServant.name) {
-          res.state.students
-            .filter((std) => std.servantInCharge === freshServant.name)
-            .forEach((std) => {
-              syncDocToCloud(COLLECTIONS.STUDENTS, std.id, toFirestoreStudent(std, uid));
-            });
+        return { success: true };
+      } catch (err: unknown) {
+        const status = (err as { status?: number })?.status;
+        if (status !== 401) {
+          void refreshFromServer();
+          const message = err instanceof Error ? err.message : 'تعذر حفظ تعديلات بيانات الخادم';
+          setCloudError(message);
+          return { success: false, error: message };
         }
       }
-
-      return { success: true };
-    } catch (err: unknown) {
-      void refreshFromServer();
-      const message = err instanceof Error ? err.message : 'تعذر حفظ تعديلات بيانات الخادم';
-      setCloudError(message);
-      return { success: false, error: message };
     }
+
+    setServants((prev) => prev.map((s) => (s.id === updatedServant.id ? updatedServant : s)));
+    cloudSnapshotRef.current.servants = cloudSnapshotRef.current.servants.map((s) =>
+      s.id === updatedServant.id ? updatedServant : s
+    );
+    const existingAcc = accounts.find((a) => a.id === updatedServant.id);
+    const nextAcc = existingAcc
+      ? {
+          ...existingAcc,
+          name: updatedServant.name,
+          role: updatedServant.role,
+          registeredPhone: updatedServant.phone,
+          ...(nextUsername ? { username: nextUsername } : {}),
+          updatedAt: new Date().toISOString(),
+        }
+      : undefined;
+    if (nextAcc) {
+      setAccounts((prev) => prev.map((a) => (a.id === nextAcc.id ? nextAcc : a)));
+      cloudSnapshotRef.current.accounts = cloudSnapshotRef.current.accounts.map((a) =>
+        a.id === nextAcc.id ? nextAcc : a
+      );
+    }
+    if (isCloudReady() && auth.currentUser?.uid) {
+      const uid = auth.currentUser.uid;
+      syncDocToCloud(COLLECTIONS.SERVANTS, updatedServant.id, toFirestoreServant(updatedServant, uid));
+      if (nextAcc) {
+        syncDocToCloud(COLLECTIONS.ACCOUNTS, nextAcc.id, toFirestoreAccount(nextAcc, uid));
+      }
+    }
+    return { success: true };
   };
 
   const updateServantProfile = async (
@@ -1967,44 +2468,59 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const previousLogIds = new Set(servantLogs.map((l) => l.id));
 
     markLocalMutation();
-    try {
-      const res = await apiClient.updateMyServantProfile({
-        ...servantFields,
-        ...(nextUsername !== undefined ? { username: nextUsername } : {}),
-      });
-      applyServerState(res.state, true);
+    if (!isCloudOnlySessionRef.current) {
+      try {
+        const res = await apiClient.updateMyServantProfile({
+          ...servantFields,
+          ...(nextUsername !== undefined ? { username: nextUsername } : {}),
+        });
+        applyServerState(res.state, true);
 
-      if (isCloudReady() && auth.currentUser?.uid) {
-        const uid = auth.currentUser.uid;
-        const freshServant = res.state.servants.find((s) => s.id === currentServant.id) || updated;
-        syncDocToCloud(COLLECTIONS.SERVANTS, freshServant.id, toFirestoreServant(freshServant, uid));
+        if (isCloudReady() && auth.currentUser?.uid) {
+          const uid = auth.currentUser.uid;
+          const freshServant = res.state.servants.find((s) => s.id === currentServant.id) || updated;
+          syncDocToCloud(COLLECTIONS.SERVANTS, freshServant.id, toFirestoreServant(freshServant, uid));
 
-        const freshAccount = res.state.accounts.find((a) => a.id === currentServant.id);
-        if (freshAccount) {
-          syncDocToCloud(COLLECTIONS.ACCOUNTS, freshAccount.id, toFirestoreAccount(freshAccount, uid));
+          const freshAccount = res.state.accounts.find((a) => a.id === currentServant.id);
+          if (freshAccount) {
+            syncDocToCloud(COLLECTIONS.ACCOUNTS, freshAccount.id, toFirestoreAccount(freshAccount, uid));
+          }
+
+          if (currentServant.name !== freshServant.name) {
+            res.state.students
+              .filter((std) => std.servantInCharge === freshServant.name)
+              .forEach((std) => {
+                syncDocToCloud(COLLECTIONS.STUDENTS, std.id, toFirestoreStudent(std, uid));
+              });
+          }
+
+          res.state.servantLogs
+            .filter((l) => !previousLogIds.has(l.id))
+            .forEach((l) => syncDocToCloud(COLLECTIONS.SERVANT_LOGS, l.id, toFirestoreServantLog(l, uid)));
         }
 
-        if (currentServant.name !== freshServant.name) {
-          res.state.students
-            .filter((std) => std.servantInCharge === freshServant.name)
-            .forEach((std) => {
-              syncDocToCloud(COLLECTIONS.STUDENTS, std.id, toFirestoreStudent(std, uid));
-            });
+        return { success: true };
+      } catch (err: unknown) {
+        const status = (err as { status?: number })?.status;
+        if (status !== 401) {
+          void refreshFromServer();
+          return {
+            success: false,
+            error: err instanceof Error ? err.message : 'تعذر حفظ التعديلات، يرجى المحاولة مرة أخرى',
+          };
         }
-
-        res.state.servantLogs
-          .filter((l) => !previousLogIds.has(l.id))
-          .forEach((l) => syncDocToCloud(COLLECTIONS.SERVANT_LOGS, l.id, toFirestoreServantLog(l, uid)));
       }
-
-      return { success: true };
-    } catch (err: unknown) {
-      void refreshFromServer();
-      return {
-        success: false,
-        error: err instanceof Error ? err.message : 'تعذر حفظ التعديلات، يرجى المحاولة مرة أخرى',
-      };
     }
+
+    setServants((prev) => prev.map((s) => (s.id === currentServant.id ? updated : s)));
+    cloudSnapshotRef.current.servants = cloudSnapshotRef.current.servants.map((s) =>
+      s.id === currentServant.id ? updated : s
+    );
+    if (isCloudReady() && auth.currentUser?.uid) {
+      const uid = auth.currentUser.uid;
+      syncDocToCloud(COLLECTIONS.SERVANTS, updated.id, toFirestoreServant(updated, uid));
+    }
+    return { success: true };
   };
 
   // ==================== ADMIN & SCHEDULE ACTIONS ====================
@@ -2682,7 +3198,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     apiClient
       .resetDefault()
       .then(async (res) => {
-        if (res.state && isCloudReady() && isBootstrappedAdminUser()) {
+        if (res.state && isCloudReady()) {
           await replaceCloudDatabase({
             students: res.state.students,
             servants: res.state.servants,
@@ -2721,7 +3237,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         changePassword,
         resetPasswordWithPhone,
         firebaseUser,
-        isCloudConnected: Boolean(firebaseUser && firebaseUser.emailVerified),
+        isCloudConnected: Boolean(firebaseUser && !firebaseUser.isAnonymous && firebaseUser.emailVerified),
         isCloudSyncing,
         cloudError,
         clearCloudError,

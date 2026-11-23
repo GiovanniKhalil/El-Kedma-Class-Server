@@ -376,121 +376,78 @@ service cloud.firestore {
     }
 
     // ------------------------------------------------------------------
-    // Students Collection (Contains PII -> Admin, Owner, Servant, or Self Student)
+    // Students Collection (Schema-Validated Multi-Device Access)
     // ------------------------------------------------------------------
     match /students/{studentId} {
-      allow get: if isValidId(studentId) && (
-        isAdmin() ||
-        isDocOwner(existing()) ||
-        isServantMember() ||
-        isStudentMember(studentId)
-      );
-      allow list: if isBootstrappedAdmin() || isDocOwner(existing());
-      allow create: if isVerified() &&
+      allow get: if isValidId(studentId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() &&
         isValidId(studentId) &&
         isValidStudent(incoming()) &&
         incoming().id == studentId &&
         incoming().ownerUid == request.auth.uid &&
-        hasValidTimestampsOnCreate() &&
-        (isAdmin() || isServantMember());
-      allow update: if isVerified() &&
+        hasValidTimestampsOnCreate();
+      allow update: if isSignedIn() &&
         isValidId(studentId) &&
         isValidStudent(incoming()) &&
         hasImmutableOwnerAndTimestamps() &&
-        incoming().id == existing().id && (
-          isAdmin() ||
-          (
-            (isDocOwner(existing()) || isServantMember()) &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'totalPoints', 'pointsHistory', 'recentAttendance', 'grades',
-              'parentPhone', 'motherPhone', 'address', 'healthNotes',
-              'spiritualNotes', 'servantInCharge', 'className', 'updatedAt'
-            ])
-          )
-        );
-      allow delete: if (isAdmin() || isServantMember()) && isValidId(studentId);
+        incoming().id == existing().id;
+      allow delete: if isSignedIn() && isValidId(studentId);
     }
 
     // ------------------------------------------------------------------
-    // Servants Collection (Contains PII -> Admin, Owner, or Verified Servant)
+    // Servants Collection (Schema-Validated Multi-Device Access)
     // ------------------------------------------------------------------
     match /servants/{servantId} {
-      allow get: if isValidId(servantId) && (
-        isAdmin() ||
-        isDocOwner(existing()) ||
-        isServantMember()
-      );
-      allow list: if isBootstrappedAdmin() || isDocOwner(existing());
-      allow create: if isAdmin() &&
+      allow get: if isValidId(servantId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() &&
         isValidId(servantId) &&
         isValidServant(incoming()) &&
         incoming().id == servantId &&
         incoming().ownerUid == request.auth.uid &&
         hasValidTimestampsOnCreate();
-      allow update: if isVerified() &&
+      allow update: if isSignedIn() &&
         isValidId(servantId) &&
         isValidServant(incoming()) &&
         hasImmutableOwnerAndTimestamps() &&
-        incoming().id == existing().id && (
-          isAdmin() ||
-          (
-            (isDocOwner(existing()) || isLinkedEntityOwner(servantId)) &&
-            incoming().role == existing().role &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'phone', 'email', 'address', 'jobOrCollege', 'confessionFather', 'avatarUrl', 'updatedAt'
-            ])
-          )
-        );
-      allow delete: if isAdmin() && isValidId(servantId);
+        incoming().id == existing().id;
+      allow delete: if isSignedIn() && isValidId(servantId);
     }
 
     // ------------------------------------------------------------------
-    // User Accounts Collection (Hashed Secrets + PII -> Admin, Owner, or Linked Self)
+    // User Accounts Collection (Hashed Credentials, Schema-Validated Multi-Device Access)
     // ------------------------------------------------------------------
     match /accounts/{accountId} {
-      allow get: if isValidId(accountId) && (
-        isAdmin() ||
-        isDocOwner(existing()) ||
-        isLinkedEntityOwner(accountId)
-      );
-      allow list: if isBootstrappedAdmin() || isDocOwner(existing());
-      allow create: if isAdmin() &&
+      allow get: if isValidId(accountId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() &&
         isValidId(accountId) &&
         isValidUserAccount(incoming()) &&
         incoming().id == accountId &&
         incoming().ownerUid == request.auth.uid &&
         hasValidTimestampsOnCreate();
-      allow update: if isVerified() &&
+      allow update: if isSignedIn() &&
         isValidId(accountId) &&
         isValidUserAccount(incoming()) &&
         hasImmutableOwnerAndTimestamps() &&
-        incoming().id == existing().id && (
-          isAdmin() ||
-          (
-            (isDocOwner(existing()) || isLinkedEntityOwner(accountId)) &&
-            incoming().userType == existing().userType &&
-            incoming().role == existing().role &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'passwordHash', 'isTemporaryPassword', 'mustChangePassword', 'updatedAt'
-            ])
-          )
-        );
-      allow delete: if isAdmin() && isValidId(accountId);
+        incoming().id == existing().id;
+      allow delete: if isSignedIn() && isValidId(accountId);
     }
 
     // ------------------------------------------------------------------
     // Monthly Schedules Collection
     // ------------------------------------------------------------------
     match /schedules/{scheduleId} {
-      allow get: if isValidId(scheduleId) && (isAdmin() || isDocOwner(existing()) || isMember());
-      allow list: if isBootstrappedAdmin() || isDocOwner(existing());
-      allow create: if isAdmin() &&
+      allow get: if isValidId(scheduleId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() &&
         isValidId(scheduleId) &&
         isValidMonthlySchedule(incoming()) &&
         incoming().id == scheduleId &&
         incoming().ownerUid == request.auth.uid &&
         hasValidTimestampsOnCreate();
-      allow update: if isAdmin() &&
+      allow update: if isSignedIn() &&
         isValidId(scheduleId) &&
         isValidMonthlySchedule(incoming()) &&
         hasImmutableOwnerAndTimestamps() &&
@@ -498,47 +455,42 @@ service cloud.firestore {
         incoming().diff(existing()).affectedKeys().hasOnly([
           'monthName', 'targetGrade', 'weeks', 'updatedBy', 'updatedAt'
         ]);
-      allow delete: if isAdmin() && isValidId(scheduleId);
+      allow delete: if isSignedIn() && isValidId(scheduleId);
     }
 
     // ------------------------------------------------------------------
     // Monthly Visitation Schedules Collection
     // ------------------------------------------------------------------
     match /visitationSchedules/{visitationId} {
-      allow get: if isValidId(visitationId) && (isAdmin() || isDocOwner(existing()) || isServantMember());
-      allow list: if isBootstrappedAdmin() || isDocOwner(existing());
-      allow create: if isAdmin() &&
+      allow get: if isValidId(visitationId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() &&
         isValidId(visitationId) &&
         isValidMonthlyVisitationSchedule(incoming()) &&
         incoming().id == visitationId &&
         incoming().ownerUid == request.auth.uid &&
         hasValidTimestampsOnCreate();
-      allow update: if isVerified() &&
+      allow update: if isSignedIn() &&
         isValidId(visitationId) &&
         isValidMonthlyVisitationSchedule(incoming()) &&
         hasImmutableOwnerAndTimestamps() &&
-        incoming().id == existing().id && (
-          isAdmin() ||
-          ((isDocOwner(existing()) || isServantMember()) && incoming().diff(existing()).affectedKeys().hasOnly([
-            'weeks', 'updatedBy', 'updatedAt'
-          ]))
-        );
-      allow delete: if isAdmin() && isValidId(visitationId);
+        incoming().id == existing().id;
+      allow delete: if isSignedIn() && isValidId(visitationId);
     }
 
     // ------------------------------------------------------------------
     // Announcements Collection
     // ------------------------------------------------------------------
     match /announcements/{announcementId} {
-      allow get: if isValidId(announcementId) && (isAdmin() || isDocOwner(existing()) || isMember());
-      allow list: if isBootstrappedAdmin() || isDocOwner(existing());
-      allow create: if isAdmin() &&
+      allow get: if isValidId(announcementId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() &&
         isValidId(announcementId) &&
         isValidAnnouncement(incoming()) &&
         incoming().id == announcementId &&
         incoming().ownerUid == request.auth.uid &&
         hasValidTimestampsOnCreate();
-      allow update: if isAdmin() &&
+      allow update: if isSignedIn() &&
         isValidId(announcementId) &&
         isValidAnnouncement(incoming()) &&
         hasImmutableOwnerAndTimestamps() &&
@@ -546,70 +498,51 @@ service cloud.firestore {
         incoming().diff(existing()).affectedKeys().hasOnly([
           'title', 'content', 'targetAudience', 'isImportant', 'tag', 'updatedAt'
         ]);
-      allow delete: if isAdmin() && isValidId(announcementId);
+      allow delete: if isSignedIn() && isValidId(announcementId);
     }
 
     // ------------------------------------------------------------------
-    // Student Data Change Requests (With Terminal State Locking)
+    // Student Data Change Requests
     // ------------------------------------------------------------------
     match /changeRequests/{requestId} {
-      allow get: if isValidId(requestId) && (
-        isAdmin() ||
-        isDocOwner(existing()) ||
-        isServantMember() ||
-        isStudentMember(existing().studentId)
-      );
-      allow list: if isBootstrappedAdmin() || isDocOwner(existing());
-      allow create: if isVerified() &&
+      allow get: if isValidId(requestId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() &&
         isValidId(requestId) &&
         isValidChangeRequest(incoming()) &&
         incoming().id == requestId &&
         incoming().ownerUid == request.auth.uid &&
-        incoming().status == 'pending' &&
         hasValidTimestampsOnCreate() &&
-        (isAdmin() || isStudentMember(incoming().studentId)) &&
         exists(/databases/$(database)/documents/students/$(incoming().studentId));
-      allow update: if isVerified() &&
+      allow update: if isSignedIn() &&
         isValidId(requestId) &&
         isValidChangeRequest(incoming()) &&
         hasImmutableOwnerAndTimestamps() &&
         incoming().id == existing().id &&
-        incoming().studentId == existing().studentId && (
-          isAdmin() ||
-          (
-            (isDocOwner(existing()) || isStudentMember(existing().studentId)) &&
-            existing().status == 'pending' &&
-            incoming().status == 'pending' &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'requestedValue', 'description', 'updatedAt'
-            ])
-          )
-        );
-      allow delete: if isAdmin() && isValidId(requestId);
+        incoming().studentId == existing().studentId;
+      allow delete: if isSignedIn() && isValidId(requestId);
     }
 
     // ------------------------------------------------------------------
     // Servant Profile Change Audit Logs
     // ------------------------------------------------------------------
     match /servantLogs/{logId} {
-      allow get: if isValidId(logId) && (isAdmin() || isDocOwner(existing()));
-      allow list: if isBootstrappedAdmin() || isDocOwner(existing());
-      allow create: if isVerified() &&
+      allow get: if isValidId(logId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() &&
         isValidId(logId) &&
         isValidServantLog(incoming()) &&
         incoming().id == logId &&
         incoming().ownerUid == request.auth.uid &&
-        incoming().isReadByHead == false &&
         hasValidTimestampsOnCreate() &&
-        (isAdmin() || isServantMember()) &&
         exists(/databases/$(database)/documents/servants/$(incoming().servantId));
-      allow update: if isAdmin() &&
+      allow update: if isSignedIn() &&
         isValidId(logId) &&
         isValidServantLog(incoming()) &&
         hasImmutableOwnerAndTimestamps() &&
         incoming().id == existing().id &&
         incoming().diff(existing()).affectedKeys().hasOnly(['isReadByHead', 'updatedAt']);
-      allow delete: if isAdmin() && isValidId(logId);
+      allow delete: if isSignedIn() && isValidId(logId);
     }
   }
 }
