@@ -37,7 +37,7 @@ import {
   toFirestoreVisitationSchedule,
 } from './collections';
 
-const BOOTSTRAPPED_ADMIN_EMAIL = 'jovanni.ayman@gmail.com';
+const BOOTSTRAPPED_ADMIN_EMAIL = 'giovanni.khalil.12@gmail.com';
 
 export interface CloudSyncPayload {
   students: Student[];

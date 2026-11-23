@@ -14,7 +14,7 @@
 ## 2. The "Dirty Dozen" Adversarial Payloads (Must Return PERMISSION_DENIED)
 
 1. **Unauthenticated Read/Write**: Read `/students/std-1` with `auth = null`.
-2. **Unverified Email Spoof**: Write `/students/std-x` with `{ email: 'jovanni.ayman@gmail.com', email_verified: false }`.
+2. **Unverified Email Spoof**: Write `/students/std-x` with `{ email: 'giovanni.khalil.12@gmail.com', email_verified: false }`.
 3. **Self-Assigned Admin Escalation**: Non-admin authenticated user creates `/admins/attacker_uid` with `{ uid: 'attacker_uid', ... }`.
 4. **Shadow Field Injection ("Ghost Field")**: Create `/students/std-99` with valid keys plus `isVerified: true` or `extraAdminFlag: true`.
 5. **Plaintext Password / Oversized Account Secret**: Create `/accounts/acc-99` with `passwordHash: "12345"` (< 32 chars) or ghost field `password: "secret"`.
