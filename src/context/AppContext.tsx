@@ -435,10 +435,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Sync helper wrapper (Firestore Cloud Mirroring when Google Admin connected)
   const syncDocToCloud = useCallback((collectionName: string, docId: string, data: Record<string, unknown>) => {
     if (!isCloudReady()) return;
-    upsertCloudDoc(collectionName, docId, data).catch((err) => {
-      console.error(`Cloud sync error (${collectionName}/${docId}):`, err);
-      setCloudError('تعذر مزامنة التعديل الأخير مع قاعدة البيانات السحابية.');
-    });
+    upsertCloudDoc(collectionName, docId, data)
+      .then(() => {
+        setCloudError((prev) => (prev ? null : prev));
+      })
+      .catch((err) => {
+        console.error(`Cloud sync error (${collectionName}/${docId}):`, err);
+        setCloudError('تعذر مزامنة التعديل الأخير مع قاعدة البيانات السحابية.');
+      });
   }, []);
 
   const removeDocFromCloud = useCallback((collectionName: string, docId: string) => {
@@ -566,6 +570,44 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     let cancelled = false;
     let unsubscribers: Array<() => void> = [];
+    let hydrateTimer: number | null = null;
+    let pendingPatch: Partial<ServerProjectedState> = {};
+    let pendingMaxUpdatedMs = 0;
+
+    const flushPendingHydration = () => {
+      if (cancelled) return;
+      const cur = latestDataRef.current;
+      const isAdminSession =
+        cur.isAuthenticated &&
+        (cur.currentRole === 'head_servant' || cur.currentRole === 'assistant_head');
+      if (!isAdminSession || !isBootstrappedAdminUser()) return;
+      if (Date.now() - lastLocalMutationAtRef.current < 2000) return;
+
+      const patch = pendingPatch;
+      const cloudMaxUpdatedMs = pendingMaxUpdatedMs;
+      pendingPatch = {};
+      pendingMaxUpdatedMs = 0;
+
+      if (Object.keys(patch).length === 0) return;
+
+      const resetMs = cleanResetAtRef.current ? Date.parse(cleanResetAtRef.current) : NaN;
+      const effectiveCloudMs = !Number.isNaN(resetMs)
+        ? Math.max(cloudMaxUpdatedMs, resetMs + 1)
+        : cloudMaxUpdatedMs;
+
+      apiClient
+        .hydrateCloud({ ...patch, cloudMaxUpdatedMs: effectiveCloudMs })
+        .then((res) => {
+          if (cancelled) return;
+          setCloudError((prev) => (prev ? null : prev));
+          if (!res.skippedStale) {
+            applyServerState(res.state);
+          }
+        })
+        .catch(() => {
+          // Ignore transient cloud hydrate errors
+        });
+    };
 
     const startSync = async () => {
       setIsCloudSyncing(true);
@@ -576,7 +618,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
         if (isHeadOrAssistant && isBootstrappedAdminUser()) {
           const meta = await inspectCloudSnapshotMeta();
-          const resetMs = cleanResetAtRef.current ? Date.parse(cleanResetAtRef.current) : NaN;
 
           if (!meta.hasAnyDocs) {
             if (
@@ -594,19 +635,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 changeRequests: snapshot.changeRequests,
                 servantLogs: snapshot.servantLogs,
               });
+              markLocalMutation();
             }
-          } else if (!Number.isNaN(resetMs) && meta.maxUpdatedMs <= resetMs) {
-            // Firestore still contains stale pre-reset dummy documents; overwrite cloud to match clean state
-            await replaceCloudDatabase({
-              students: snapshot.students,
-              servants: snapshot.servants,
-              accounts: snapshot.accounts,
-              schedules: snapshot.schedules,
-              visitationSchedules: snapshot.visitationSchedules,
-              announcements: snapshot.announcements,
-              changeRequests: snapshot.changeRequests,
-              servantLogs: snapshot.servantLogs,
-            });
           }
         }
 
@@ -624,25 +654,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           // Guard against echoing our own recent local server mutation
           if (Date.now() - lastLocalMutationAtRef.current < 2000) return;
 
-          const resetMs = cleanResetAtRef.current ? Date.parse(cleanResetAtRef.current) : NaN;
-          if (!Number.isNaN(resetMs) && cloudMaxUpdatedMs <= resetMs) return;
-
-          apiClient
-            .hydrateCloud({ ...patch, cloudMaxUpdatedMs })
-            .then((res) => {
-              if (!res.skippedStale) {
-                applyServerState(res.state);
-              }
-            })
-            .catch(() => {
-              // Ignore transient cloud hydrate errors
-            });
+          pendingPatch = { ...pendingPatch, ...patch };
+          if (cloudMaxUpdatedMs > pendingMaxUpdatedMs) {
+            pendingMaxUpdatedMs = cloudMaxUpdatedMs;
+          }
+          if (hydrateTimer !== null) {
+            window.clearTimeout(hydrateTimer);
+          }
+          hydrateTimer = window.setTimeout(() => {
+            hydrateTimer = null;
+            flushPendingHydration();
+          }, 120);
         };
 
         unsubscribers = [
           subscribeCollection<Student>(
             COLLECTIONS.STUDENTS,
             (items, maxMs) => {
+              setCloudError((prev) => (prev ? null : prev));
               if (items.length > 0) {
                 hydrateIfAdminAndRemoteDiffers({ students: items }, maxMs);
               }
@@ -652,6 +681,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           subscribeCollection<Servant>(
             COLLECTIONS.SERVANTS,
             (items, maxMs) => {
+              setCloudError((prev) => (prev ? null : prev));
               if (items.length > 0) {
                 hydrateIfAdminAndRemoteDiffers({ servants: items }, maxMs);
               }
@@ -661,6 +691,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           subscribeCollection<UserAccount>(
             COLLECTIONS.ACCOUNTS,
             (items, maxMs) => {
+              setCloudError((prev) => (prev ? null : prev));
               if (items.length > 0) {
                 hydrateIfAdminAndRemoteDiffers({ accounts: items }, maxMs);
               }
@@ -670,6 +701,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           subscribeCollection<MonthlySchedule>(
             COLLECTIONS.SCHEDULES,
             (items, maxMs) => {
+              setCloudError((prev) => (prev ? null : prev));
               if (items.length > 0) {
                 const { schedules: pruned } = pruneExpiredMonthlySchedules(items);
                 hydrateIfAdminAndRemoteDiffers({ schedules: pruned }, maxMs);
@@ -680,6 +712,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           subscribeCollection<MonthlyVisitationSchedule>(
             COLLECTIONS.VISITATION_SCHEDULES,
             (items, maxMs) => {
+              setCloudError((prev) => (prev ? null : prev));
               if (items.length > 0) {
                 hydrateIfAdminAndRemoteDiffers({ visitationSchedules: items }, maxMs);
               }
@@ -689,6 +722,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           subscribeCollection<Announcement>(
             COLLECTIONS.ANNOUNCEMENTS,
             (items, maxMs) => {
+              setCloudError((prev) => (prev ? null : prev));
               if (items.length > 0) {
                 hydrateIfAdminAndRemoteDiffers({ announcements: items }, maxMs);
               }
@@ -698,6 +732,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           subscribeCollection<DataChangeRequest>(
             COLLECTIONS.CHANGE_REQUESTS,
             (items, maxMs) => {
+              setCloudError((prev) => (prev ? null : prev));
               if (items.length > 0) {
                 hydrateIfAdminAndRemoteDiffers({ changeRequests: items }, maxMs);
               }
@@ -706,12 +741,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           subscribeCollection<ServantChangeLog>(
             COLLECTIONS.SERVANT_LOGS,
             (items, maxMs) => {
+              setCloudError((prev) => (prev ? null : prev));
               if (items.length > 0) {
                 hydrateIfAdminAndRemoteDiffers({ servantLogs: items }, maxMs);
               }
             }
           ),
         ];
+
+        setCloudError(null);
       } catch (err) {
         console.error('Firebase initialization sync failure:', err);
         setCloudError('تعذر الاتصال بقاعدة البيانات السحابية. تحقق من الصلاحيات أو الاتصال بالإنترنت.');
@@ -726,9 +764,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     return () => {
       cancelled = true;
+      if (hydrateTimer !== null) {
+        window.clearTimeout(hydrateTimer);
+      }
       unsubscribers.forEach((fn) => fn());
     };
-  }, [firebaseUser, isAuthenticated, isHeadOrAssistant, applyServerState]);
+  }, [firebaseUser, isAuthenticated, isHeadOrAssistant, applyServerState, markLocalMutation]);
 
   const connectCloudWithGoogle = async (): Promise<{ success: boolean; error?: string }> => {
     if (isAuthenticated && currentRole !== 'head_servant') {
@@ -757,6 +798,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     try {
       await signOut(auth);
       setFirebaseUser(null);
+      setCloudError(null);
     } catch (err) {
       console.error('Failed to sign out of Firebase:', err);
     }

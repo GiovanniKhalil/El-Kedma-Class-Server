@@ -78,6 +78,46 @@ function extractTimestampMs(val: unknown): number {
   return 0;
 }
 
+type DocEntry = { col: string; id: string; data: Record<string, unknown> };
+
+function buildPreservedDocData(
+  col: string,
+  data: Record<string, unknown>,
+  existingData?: Record<string, unknown>
+): Record<string, unknown> {
+  if (!existingData) {
+    return {
+      ...data,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+  }
+
+  const payload: Record<string, unknown> = {
+    ...data,
+    ownerUid: (typeof existingData.ownerUid === 'string' && existingData.ownerUid) || data.ownerUid,
+    createdAt: existingData.createdAt ?? serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  if (col === COLLECTIONS.ANNOUNCEMENTS) {
+    if (existingData.date !== undefined) payload.date = existingData.date;
+    if (existingData.authorName !== undefined) payload.authorName = existingData.authorName;
+    if (existingData.authorRole !== undefined) payload.authorRole = existingData.authorRole;
+  } else if (col === COLLECTIONS.SERVANT_LOGS) {
+    if (existingData.servantId !== undefined) payload.servantId = existingData.servantId;
+    if (existingData.servantName !== undefined) payload.servantName = existingData.servantName;
+    if (existingData.changedField !== undefined) payload.changedField = existingData.changedField;
+    if (existingData.oldValue !== undefined) payload.oldValue = existingData.oldValue;
+    if (existingData.newValue !== undefined) payload.newValue = existingData.newValue;
+    if (existingData.timestamp !== undefined) payload.timestamp = existingData.timestamp;
+  } else if (col === COLLECTIONS.CHANGE_REQUESTS) {
+    if (existingData.studentId !== undefined) payload.studentId = existingData.studentId;
+  }
+
+  return payload;
+}
+
 /**
  * Safely creates or updates a document while preserving immutable createdAt & ownerUid
  * and setting server-side updatedAt = serverTimestamp().
@@ -98,14 +138,15 @@ export async function upsertCloudDoc(
   try {
     const snap = await getDoc(ref);
     if (snap.exists()) {
-      const existingData = snap.data();
-      await setDoc(ref, {
-        ...data,
-        id: cleanId,
-        ownerUid: existingData.ownerUid || uid,
-        createdAt: existingData.createdAt || serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+      const existingData = snap.data() as Record<string, unknown>;
+      await setDoc(
+        ref,
+        buildPreservedDocData(
+          collectionName,
+          { ...data, id: cleanId, ownerUid: uid },
+          existingData
+        )
+      );
     } else {
       await setDoc(ref, {
         ...data,
@@ -211,32 +252,61 @@ export async function inspectCloudSnapshotMeta(): Promise<{ hasAnyDocs: boolean;
   return { hasAnyDocs, maxUpdatedMs };
 }
 
-async function commitDocSets(entries: Array<{ col: string; id: string; data: Record<string, unknown> }>) {
+async function commitDocSets(
+  entries: DocEntry[],
+  existingDocsMap?: Map<string, Record<string, unknown>>
+) {
   const CHUNK_SIZE = 400;
   for (let i = 0; i < entries.length; i += CHUNK_SIZE) {
-    const batch = writeBatch(db);
     const slice = entries.slice(i, i + CHUNK_SIZE);
-    for (const item of slice) {
-      batch.set(doc(db, item.col, item.id), {
-        ...item.data,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    }
+    const resolvedExisting = await Promise.all(
+      slice.map(async (item) => {
+        const key = `${item.col}/${item.id}`;
+        if (existingDocsMap) {
+          return existingDocsMap.get(key);
+        }
+        const snap = await getDoc(doc(db, item.col, item.id));
+        return snap.exists() ? (snap.data() as Record<string, unknown>) : undefined;
+      })
+    );
+
+    const batch = writeBatch(db);
+    slice.forEach((item, idx) => {
+      batch.set(
+        doc(db, item.col, item.id),
+        buildPreservedDocData(item.col, item.data, resolvedExisting[idx])
+      );
+    });
     await batch.commit();
   }
 }
 
 async function ensureAdminDoc(uid: string) {
   const adminRef = doc(db, COLLECTIONS.ADMINS, uid);
-  await setDoc(adminRef, {
-    uid,
-    email: auth.currentUser?.email || BOOTSTRAPPED_ADMIN_EMAIL,
-    name: auth.currentUser?.displayName || 'أمين الفصل',
-    ownerUid: uid,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  });
+  const snap = await getDoc(adminRef);
+  const email = auth.currentUser?.email || BOOTSTRAPPED_ADMIN_EMAIL;
+  const name = auth.currentUser?.displayName || 'أمين الفصل';
+
+  if (snap.exists()) {
+    const existingData = snap.data() as Record<string, unknown>;
+    await setDoc(adminRef, {
+      uid: (typeof existingData.uid === 'string' && existingData.uid) || uid,
+      email,
+      name,
+      ownerUid: (typeof existingData.ownerUid === 'string' && existingData.ownerUid) || uid,
+      createdAt: existingData.createdAt ?? serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } else {
+    await setDoc(adminRef, {
+      uid,
+      email,
+      name,
+      ownerUid: uid,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  }
 }
 
 /**
@@ -249,12 +319,13 @@ export async function seedCloudDatabaseIfEmpty(payload: CloudSyncPayload): Promi
   if (!uid) return false;
 
   try {
-    const [existingServants, existingStudents] = await Promise.all([
+    const [existingServants, existingStudents, existingAccounts] = await Promise.all([
       getDocs(collection(db, COLLECTIONS.SERVANTS)),
       getDocs(collection(db, COLLECTIONS.STUDENTS)),
+      getDocs(collection(db, COLLECTIONS.ACCOUNTS)),
     ]);
-    if (!existingServants.empty || !existingStudents.empty) {
-      return false; // Already seeded
+    if (!existingServants.empty || !existingStudents.empty || !existingAccounts.empty) {
+      return false; // Already populated
     }
 
     await ensureAdminDoc(uid);
@@ -313,7 +384,7 @@ export async function seedCloudDatabaseIfEmpty(payload: CloudSyncPayload): Promi
 
 /**
  * Replaces the Firestore cloud collections to match the exact authoritative local snapshot
- * (removes stale/dummy documents and writes current local records).
+ * (removes stale/dummy documents and writes current local records while preserving existing createdAt & ownerUid).
  */
 export async function replaceCloudDatabase(payload: CloudSyncPayload): Promise<void> {
   if (!isCloudReady() || !isBootstrappedAdminUser()) return;
@@ -334,13 +405,16 @@ export async function replaceCloudDatabase(payload: CloudSyncPayload): Promise<v
       { col: COLLECTIONS.ACCOUNTS, keepIds: new Set(payload.accounts.map((x) => sanitizeId(x.id))) },
     ];
 
-    // Delete stale documents first (dependent collections before core entities)
+    // Delete stale documents first (dependent collections before core entities) and cache existing metadata
     const refsToDelete: Array<ReturnType<typeof doc>> = [];
+    const existingDocsMap = new Map<string, Record<string, unknown>>();
     for (const entry of collectionMap) {
       const snap = await getDocs(collection(db, entry.col));
       snap.forEach((docSnap) => {
         if (!entry.keepIds.has(docSnap.id)) {
           refsToDelete.push(docSnap.ref);
+        } else {
+          existingDocsMap.set(`${entry.col}/${docSnap.id}`, docSnap.data() as Record<string, unknown>);
         }
       });
     }
@@ -382,7 +456,7 @@ export async function replaceCloudDatabase(payload: CloudSyncPayload): Promise<v
     ];
 
     if (coreEntries.length > 0) {
-      await commitDocSets(coreEntries);
+      await commitDocSets(coreEntries, existingDocsMap);
     }
 
     const dependentEntries = [
@@ -397,7 +471,7 @@ export async function replaceCloudDatabase(payload: CloudSyncPayload): Promise<v
     ];
 
     if (dependentEntries.length > 0) {
-      await commitDocSets(dependentEntries);
+      await commitDocSets(dependentEntries, existingDocsMap);
     }
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'replaceCloudDatabase');
