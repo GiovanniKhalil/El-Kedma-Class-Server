@@ -305,6 +305,194 @@ function commitAndBroadcast(
   return dbStore.getProjectedStateForAccount(freshActor);
 }
 
+let lastExplicitResetAtMs = 0;
+
+function resolveFirebaseConfigIds(): { projectId: string; databaseId: string } {
+  const fallback = {
+    projectId: process.env.FIREBASE_PROJECT_ID || 'future-timing-2lxdt',
+    databaseId:
+      process.env.FIREBASE_DATABASE_ID || 'ai-studio-3ea077db-d23f-4818-859e-747af3d40896',
+  };
+  try {
+    const cfgUrl = new URL('./firebase-applet-config.json', import.meta.url);
+    if (fs.existsSync(cfgUrl)) {
+      const parsed = JSON.parse(fs.readFileSync(cfgUrl, 'utf-8')) as {
+        projectId?: string;
+        firestoreDatabaseId?: string;
+      };
+      return {
+        projectId: parsed.projectId || fallback.projectId,
+        databaseId: parsed.firestoreDatabaseId || fallback.databaseId,
+      };
+    }
+  } catch {
+    // Use fallback identifiers
+  }
+  return fallback;
+}
+
+interface FirestoreRestDoc {
+  name?: string;
+  createTime?: string;
+  updateTime?: string;
+  fields?: Record<
+    string,
+    {
+      stringValue?: string;
+      booleanValue?: boolean;
+      timestampValue?: string;
+    }
+  >;
+}
+
+function normalizeIsoTimestamp(val: unknown, fallbackIso: string): string {
+  if (typeof val === 'string' && val.trim()) {
+    const ms = Date.parse(val);
+    return Number.isNaN(ms) ? fallbackIso : new Date(ms).toISOString();
+  }
+  if (val && typeof val === 'object' && 'seconds' in val) {
+    const secs = Number((val as { seconds?: unknown }).seconds);
+    if (!Number.isNaN(secs)) {
+      return new Date(secs * 1000).toISOString();
+    }
+  }
+  return fallbackIso;
+}
+
+async function syncAccountsFromFirestoreWithToken(firebaseIdToken?: unknown): Promise<void> {
+  if (typeof firebaseIdToken !== 'string' || firebaseIdToken.trim().length < 20) {
+    return;
+  }
+
+  const { projectId, databaseId } = resolveFirebaseConfigIds();
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    projectId
+  )}/databases/${encodeURIComponent(databaseId)}/documents/accounts?pageSize=300`;
+
+  try {
+    const response = await fetch(url, {
+      headers: {
+        Authorization: `Bearer ${firebaseIdToken.trim()}`,
+      },
+      signal: AbortSignal.timeout(3500),
+    });
+    if (!response.ok) return;
+
+    const payload = (await response.json()) as { documents?: FirestoreRestDoc[] };
+    const docs = Array.isArray(payload.documents) ? payload.documents : [];
+    if (docs.length === 0) return;
+
+    const nowIso = new Date().toISOString();
+    const remoteAccounts: AccountRecord[] = [];
+
+    for (const docItem of docs) {
+      const fields = docItem.fields || {};
+      const docIdFromName = docItem.name ? docItem.name.split('/').pop() || '' : '';
+      const id = (fields.id?.stringValue || docIdFromName).trim();
+      const username = (fields.username?.stringValue || '').trim().toLowerCase();
+      const passwordHash = (fields.passwordHash?.stringValue || '').trim();
+      if (!id || !username) continue;
+
+      const maskedCompat = hashPasswordSyncCompat('••••••••', id);
+      const hasRealHash =
+        passwordHash.startsWith('sha256:') &&
+        passwordHash.length >= 32 &&
+        passwordHash !== maskedCompat;
+      if (!hasRealHash) continue;
+
+      const rawRole = fields.role?.stringValue as UserRole | undefined;
+      const role: UserRole =
+        rawRole === 'head_servant' ||
+        rawRole === 'assistant_head' ||
+        rawRole === 'servant' ||
+        rawRole === 'student'
+          ? rawRole
+          : 'student';
+      const userType: 'servant' | 'student' =
+        fields.userType?.stringValue === 'servant' ? 'servant' : 'student';
+
+      remoteAccounts.push({
+        id,
+        userType,
+        name: (fields.name?.stringValue || username).trim(),
+        role,
+        username,
+        password: '••••••••',
+        passwordHash,
+        isTemporaryPassword: Boolean(fields.isTemporaryPassword?.booleanValue),
+        mustChangePassword: Boolean(fields.mustChangePassword?.booleanValue),
+        registeredPhone: (fields.registeredPhone?.stringValue || '').trim(),
+        createdAt:
+          fields.createdAt?.timestampValue ||
+          fields.createdAt?.stringValue ||
+          docItem.createTime ||
+          nowIso,
+        updatedAt:
+          fields.updatedAt?.timestampValue ||
+          fields.updatedAt?.stringValue ||
+          docItem.updateTime ||
+          nowIso,
+      });
+    }
+
+    if (remoteAccounts.length === 0) return;
+
+    const current = dbStore.getState();
+    const isColdSeed = current.revision <= 1;
+
+    if (isColdSeed) {
+      dbStore.commit((prev) => ({
+        ...prev,
+        accounts: remoteAccounts,
+      }));
+      return;
+    }
+
+    let changed = false;
+    const remoteById = new Map(remoteAccounts.map((acc) => [acc.id, acc]));
+    const updatedExisting = current.accounts.map((localAcc) => {
+      const remoteAcc = remoteById.get(localAcc.id);
+      if (!remoteAcc) return localAcc;
+      const localMs = Date.parse(localAcc.updatedAt || '') || 0;
+      const remoteMs = Date.parse(remoteAcc.updatedAt || '') || 0;
+      if (remoteMs > localMs && remoteAcc.passwordHash !== localAcc.passwordHash) {
+        changed = true;
+        return {
+          ...remoteAcc,
+          temporaryPasswordString: remoteAcc.isTemporaryPassword
+            ? localAcc.temporaryPasswordString
+            : undefined,
+        };
+      }
+      if (remoteMs > localMs && remoteAcc.username !== localAcc.username) {
+        changed = true;
+        return {
+          ...localAcc,
+          username: remoteAcc.username,
+          name: remoteAcc.name,
+          role: remoteAcc.role,
+          registeredPhone: remoteAcc.registeredPhone,
+          updatedAt: remoteAcc.updatedAt,
+        };
+      }
+      return localAcc;
+    });
+
+    const existingIds = new Set(current.accounts.map((a) => a.id));
+    const newlyAdded = remoteAccounts.filter((r) => !existingIds.has(r.id));
+    if (newlyAdded.length > 0) changed = true;
+
+    if (changed) {
+      dbStore.commit((prev) => ({
+        ...prev,
+        accounts: [...newlyAdded, ...updatedExisting],
+      }));
+    }
+  } catch {
+    // Graceful fallback to local dbStore if Firestore REST is unreachable
+  }
+}
+
 function formatDateTimeLabel(d: Date = new Date()): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(
     d.getDate()
@@ -353,7 +541,7 @@ export function createApp() {
     });
   });
 
-  app.post('/api/auth/login', (req, res) => {
+  app.post('/api/auth/login', async (req, res) => {
     const clientIp = req.ip || 'unknown';
     if (!checkAuthRateLimit(`login:${clientIp}`, 40, 60_000)) {
       res.status(429).json({
@@ -373,6 +561,8 @@ export function createApp() {
       });
       return;
     }
+
+    await syncAccountsFromFirestoreWithToken(req.body?.firebaseIdToken);
 
     const account = dbStore.getAccountByUsername(username);
     if (!account) {
@@ -445,7 +635,7 @@ export function createApp() {
   });
 
   // Safe unauthenticated lookup for LoginPage badge & forgot-password phone hint (no sensitive list exposure)
-  app.post('/api/auth/lookup-recovery', (req, res) => {
+  app.post('/api/auth/lookup-recovery', async (req, res) => {
     const clientIp = req.ip || 'unknown';
     if (!checkAuthRateLimit(`lookup:${clientIp}`, 80, 60_000)) {
       res.status(429).json({ found: false });
@@ -456,6 +646,7 @@ export function createApp() {
       res.json({ found: false });
       return;
     }
+    await syncAccountsFromFirestoreWithToken(req.body?.firebaseIdToken);
     const account = dbStore.getAccountByUsername(username);
     if (!account) {
       res.json({ found: false });
@@ -499,10 +690,10 @@ export function createApp() {
       ),
     }));
 
-    res.json({ success: true, state: projected });
+    res.json({ success: true, passwordHash: newHash, state: projected });
   });
 
-  app.post('/api/auth/reset-password-phone', (req, res) => {
+  app.post('/api/auth/reset-password-phone', async (req, res) => {
     const clientIp = req.ip || 'unknown';
     if (!checkAuthRateLimit(`reset:${clientIp}`, 20, 60_000)) {
       res.status(429).json({ success: false, error: 'يرجى الانتظار قليلاً قبل إعادة المحاولة' });
@@ -512,6 +703,8 @@ export function createApp() {
     const username = typeof req.body?.username === 'string' ? req.body.username.trim().toLowerCase() : '';
     const phone = typeof req.body?.phone === 'string' ? req.body.phone.trim().replace(/\s+/g, '') : '';
     const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword.trim() : '';
+
+    await syncAccountsFromFirestoreWithToken(req.body?.firebaseIdToken);
 
     const account = dbStore.getAccountByUsername(username);
     if (!account) {
@@ -632,6 +825,7 @@ export function createApp() {
     }
 
     const now = new Date().toISOString();
+    const newHash = hashPasswordNode(rawPass);
     const newAccount: AccountRecord = {
       id: newId,
       userType,
@@ -639,7 +833,7 @@ export function createApp() {
       role: resolvedRole,
       username: cleanUsername,
       password: '••••••••',
-      passwordHash: hashPasswordNode(rawPass),
+      passwordHash: newHash,
       isTemporaryPassword: body.isTemporaryPassword !== false,
       temporaryPasswordString: body.isTemporaryPassword === false ? undefined : rawPass,
       mustChangePassword: body.mustChangePassword !== false,
@@ -713,7 +907,12 @@ export function createApp() {
     });
 
     const createdAccount = projected.accounts.find((a) => a.id === newId);
-    res.status(201).json({ success: true, account: createdAccount, state: projected });
+    res.status(201).json({
+      success: true,
+      passwordHash: newHash,
+      account: createdAccount ? { ...createdAccount, passwordHash: newHash } : undefined,
+      state: projected,
+    });
   });
 
   app.patch('/api/accounts/:id/username', requireAuth, requireHeadOrAssistant, (req: AuthedRequest, res) => {
@@ -790,7 +989,13 @@ export function createApp() {
     }));
 
     const updatedAccount = projected.accounts.find((a) => a.id === targetId);
-    res.json({ success: true, tempPassword, account: updatedAccount, state: projected });
+    res.json({
+      success: true,
+      tempPassword,
+      passwordHash: newHash,
+      account: updatedAccount ? { ...updatedAccount, passwordHash: newHash } : undefined,
+      state: projected,
+    });
   });
 
   // ==================== STUDENTS ROUTES ====================
@@ -898,7 +1103,13 @@ export function createApp() {
       accounts: prev.accounts.some((a) => a.id === newId) ? prev.accounts : [newAccount, ...prev.accounts],
     }));
 
-    res.status(201).json({ success: true, student: newStudent, state: projected });
+    const createdAccount = projected.accounts.find((a) => a.id === newId);
+    res.status(201).json({
+      success: true,
+      student: newStudent,
+      account: createdAccount ? { ...createdAccount, passwordHash: newAccount.passwordHash } : undefined,
+      state: projected,
+    });
   });
 
   app.put('/api/students/:id', requireAuth, requireServant, (req: AuthedRequest, res) => {
@@ -1304,7 +1515,13 @@ export function createApp() {
         : [newAccount, ...prev.accounts],
     }));
 
-    res.status(201).json({ success: true, servant: newServant, state: projected });
+    const createdAccount = projected.accounts.find((a) => a.id === newId);
+    res.status(201).json({
+      success: true,
+      servant: newServant,
+      account: createdAccount ? { ...createdAccount, passwordHash: newAccount.passwordHash } : undefined,
+      state: projected,
+    });
   });
 
   app.put('/api/servants/:id', requireAuth, requireHeadOrAssistant, (req: AuthedRequest, res) => {
@@ -2259,16 +2476,17 @@ export function createApp() {
     const body = req.body || {};
     const current = dbStore.getState();
 
-    // Prevent stale pre-wipe cloud documents from re-populating a freshly cleaned database
-    if (current.cleanResetAt) {
-      const resetMs = Date.parse(current.cleanResetAt);
+    // Only block stale pre-wipe snapshots after an explicit admin reset in this runtime
+    if (current.cleanResetAt && current.revision > 1 && lastExplicitResetAtMs > 0) {
+      const resetMs = Math.max(Date.parse(current.cleanResetAt) || 0, lastExplicitResetAtMs);
       const cloudMs = typeof body.cloudMaxUpdatedMs === 'number' ? body.cloudMaxUpdatedMs : 0;
-      if (!Number.isNaN(resetMs) && cloudMs <= resetMs) {
+      if (cloudMs <= resetMs) {
         res.json({ success: true, state: dbStore.getProjectedStateForAccount(actor), skippedStale: true });
         return;
       }
     }
 
+    const nowIso = new Date().toISOString();
     const buildMerged = (prev: ChurchDbState): ChurchDbState => {
       const nextAccounts: AccountRecord[] =
         Array.isArray(body.accounts) && body.accounts.length > 0
@@ -2276,17 +2494,24 @@ export function createApp() {
               const existing = prev.accounts.find((a) => a.id === remoteAcc.id);
               const maskedCompatHash = hashPasswordSyncCompat('••••••••', remoteAcc.id);
               const hasRealRemoteHash =
-                remoteAcc.passwordHash &&
+                typeof remoteAcc.passwordHash === 'string' &&
                 remoteAcc.passwordHash.startsWith('sha256:') &&
+                remoteAcc.passwordHash.length >= 32 &&
                 remoteAcc.passwordHash !== maskedCompatHash;
+              const isTemp = Boolean(remoteAcc.isTemporaryPassword);
               return {
                 ...remoteAcc,
                 password: '••••••••',
                 passwordHash: hasRealRemoteHash
                   ? remoteAcc.passwordHash
                   : existing?.passwordHash || hashPasswordNode('Mikhail@2026'),
-                temporaryPasswordString:
-                  remoteAcc.temporaryPasswordString || existing?.temporaryPasswordString,
+                isTemporaryPassword: isTemp,
+                mustChangePassword: Boolean(remoteAcc.mustChangePassword),
+                temporaryPasswordString: isTemp
+                  ? remoteAcc.temporaryPasswordString || existing?.temporaryPasswordString
+                  : undefined,
+                createdAt: normalizeIsoTimestamp(remoteAcc.createdAt, existing?.createdAt || nowIso),
+                updatedAt: normalizeIsoTimestamp(remoteAcc.updatedAt, nowIso),
               };
             })
           : prev.accounts;
@@ -2353,6 +2578,7 @@ export function createApp() {
     const actor = req.authAccount!;
     const seeded = loadInitialSeed();
     const nowIso = new Date().toISOString();
+    lastExplicitResetAtMs = Date.now();
 
     const committed = dbStore.commit((prev) => {
       const liveHeads = prev.servants.filter((s) => s.role === 'head_servant');

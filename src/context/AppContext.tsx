@@ -26,6 +26,7 @@ import {
 import { auth, ensureFirebaseSession, googleProvider } from '../firebase';
 import {
   COLLECTIONS,
+  isValidPasswordHash,
   toFirestoreAccount,
   toFirestoreAnnouncement,
   toFirestoreChangeRequest,
@@ -635,6 +636,49 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
   }, []);
 
+  const getPreservedAccountHash = useCallback((accountId: string): string | undefined => {
+    const fromCloud = cloudSnapshotRef.current.accounts.find((a) => a.id === accountId);
+    if (fromCloud && isValidPasswordHash(fromCloud.passwordHash, accountId)) {
+      return fromCloud.passwordHash;
+    }
+    const fromState = latestDataRef.current.accounts.find((a) => a.id === accountId);
+    if (fromState && isValidPasswordHash(fromState.passwordHash, accountId)) {
+      return fromState.passwordHash;
+    }
+    return undefined;
+  }, []);
+
+  const syncAccountToCloud = useCallback(
+    async (
+      account: UserAccount,
+      uid: string,
+      explicitPasswordHash?: string,
+      awaitWrite = false
+    ) => {
+      const resolvedHash = isValidPasswordHash(explicitPasswordHash, account.id)
+        ? explicitPasswordHash
+        : getPreservedAccountHash(account.id);
+      const nextCloudAcc: UserAccount = {
+        ...account,
+        password: '••••••••',
+        ...(resolvedHash ? { passwordHash: resolvedHash } : {}),
+      };
+      const existsInCloud = cloudSnapshotRef.current.accounts.some((a) => a.id === account.id);
+      cloudSnapshotRef.current.accounts = existsInCloud
+        ? cloudSnapshotRef.current.accounts.map((a) => (a.id === account.id ? nextCloudAcc : a))
+        : [nextCloudAcc, ...cloudSnapshotRef.current.accounts];
+
+      if (!isCloudReady()) return;
+      const payload = toFirestoreAccount(nextCloudAcc, uid, resolvedHash);
+      if (awaitWrite) {
+        await upsertCloudDoc(COLLECTIONS.ACCOUNTS, nextCloudAcc.id, payload);
+      } else {
+        syncDocToCloud(COLLECTIONS.ACCOUNTS, nextCloudAcc.id, payload);
+      }
+    },
+    [getPreservedAccountHash, syncDocToCloud]
+  );
+
   // Automatic local schedule expiry timer (server also prunes authoritatively)
   const runAutoPruneSchedules = useCallback(() => {
     const now = new Date();
@@ -1116,14 +1160,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const cleanUsername = username.trim().toLowerCase();
     const cleanPassword = password.trim();
 
-    // Ensure initial Firestore hydration completes before failing login on cold-start Vercel instances
+    // Ensure initial Firestore hydration completes before checking credentials on cold-start Vercel instances
     await ensureFirebaseSession();
     if (initialCloudHydrationPromiseRef.current) {
       await initialCloudHydrationPromiseRef.current;
     }
 
+    const hasHydratedCloudAccounts =
+      cloudSnapshotRef.current.hasHydratedAny && cloudSnapshotRef.current.accounts.length > 0;
+    const matchedCloudAcc = hasHydratedCloudAccounts
+      ? cloudSnapshotRef.current.accounts.find((a) => a.username.toLowerCase() === cleanUsername)
+      : undefined;
+
+    if (matchedCloudAcc) {
+      const cloudPasswordMatches = await verifyCloudAccountPassword(cleanPassword, matchedCloudAcc);
+      if (!cloudPasswordMatches) {
+        return {
+          success: false,
+          error: 'كلمة المرور غير صحيحة، يرجى التأكد وإعادة المحاولة',
+        };
+      }
+    }
+
     try {
-      const res = await apiClient.login(cleanUsername, cleanPassword);
+      const firebaseIdToken = await auth.currentUser?.getIdToken().catch(() => undefined);
+      const res = await apiClient.login(cleanUsername, cleanPassword, firebaseIdToken);
       isCloudOnlySessionRef.current = false;
       sessionStorage.removeItem(CLOUD_SESSION_STORAGE_KEY);
       if (res.token) {
@@ -1132,38 +1193,40 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       lastRevisionRef.current = 0;
       applyServerState(res.state, true);
       if (cloudSnapshotRef.current.hasHydratedAny && res.account) {
-        applyCloudSnapshotToState(res.account);
+        applyCloudSnapshotToState(matchedCloudAcc || res.account);
       }
       setActiveTab('home');
       return {
         success: true,
-        requirePasswordChange: res.requirePasswordChange,
-        account: res.account,
+        requirePasswordChange: matchedCloudAcc
+          ? Boolean(matchedCloudAcc.mustChangePassword)
+          : res.requirePasswordChange,
+        account: matchedCloudAcc || res.account,
       };
     } catch (err: unknown) {
       const cloudAccounts =
         cloudSnapshotRef.current.accounts.length > 0
           ? cloudSnapshotRef.current.accounts
           : accounts;
-      const matchedCloudAcc = cloudAccounts.find(
-        (a) => a.username.toLowerCase() === cleanUsername
-      );
+      const fallbackAcc =
+        matchedCloudAcc ||
+        cloudAccounts.find((a) => a.username.toLowerCase() === cleanUsername);
 
-      if (matchedCloudAcc && (await verifyCloudAccountPassword(cleanPassword, matchedCloudAcc))) {
+      if (fallbackAcc && (await verifyCloudAccountPassword(cleanPassword, fallbackAcc))) {
         clearStoredSessionToken();
         isCloudOnlySessionRef.current = true;
-        sessionStorage.setItem(CLOUD_SESSION_STORAGE_KEY, matchedCloudAcc.id);
+        sessionStorage.setItem(CLOUD_SESSION_STORAGE_KEY, fallbackAcc.id);
         lastRevisionRef.current = 0;
-        applyCloudSnapshotToState(matchedCloudAcc);
-        setCurrentAccountId(matchedCloudAcc.id);
-        setCurrentUserType(matchedCloudAcc.userType);
-        setCurrentUserId(matchedCloudAcc.id);
+        applyCloudSnapshotToState(fallbackAcc);
+        setCurrentAccountId(fallbackAcc.id);
+        setCurrentUserType(fallbackAcc.userType);
+        setCurrentUserId(fallbackAcc.id);
         setIsAuthenticated(true);
         setActiveTab('home');
         return {
           success: true,
-          requirePasswordChange: Boolean(matchedCloudAcc.mustChangePassword),
-          account: matchedCloudAcc,
+          requirePasswordChange: Boolean(fallbackAcc.mustChangePassword),
+          account: fallbackAcc,
         };
       }
 
@@ -1245,8 +1308,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const res = await apiClient.changePassword(cleanNew);
         applyServerState(res.state, true);
         const updated = res.state.currentAccount;
-        if (updated && isCloudReady() && auth.currentUser?.uid) {
-          syncDocToCloud(COLLECTIONS.ACCOUNTS, updated.id, toFirestoreAccount(updated, auth.currentUser.uid));
+        if (updated) {
+          const resolvedHash =
+            res.passwordHash && isValidPasswordHash(res.passwordHash, updated.id)
+              ? res.passwordHash
+              : await hashPassword(cleanNew);
+          const updatedWithHash: UserAccount = {
+            ...updated,
+            password: '••••••••',
+            passwordHash: resolvedHash,
+            isTemporaryPassword: false,
+            temporaryPasswordString: undefined,
+            mustChangePassword: false,
+            updatedAt: updated.updatedAt || new Date().toISOString(),
+          };
+          setAccounts((prev) =>
+            prev.map((a) => (a.id === updatedWithHash.id ? updatedWithHash : a))
+          );
+          if (isCloudReady() && auth.currentUser?.uid) {
+            await syncAccountToCloud(
+              updatedWithHash,
+              auth.currentUser.uid,
+              resolvedHash,
+              true
+            );
+          }
         }
         return { success: true };
       }
@@ -1272,11 +1358,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updatedAt: new Date().toISOString(),
       };
       setAccounts((prev) => prev.map((a) => (a.id === updatedAcc.id ? updatedAcc : a)));
-      cloudSnapshotRef.current.accounts = cloudSnapshotRef.current.accounts.map((a) =>
-        a.id === updatedAcc.id ? updatedAcc : a
-      );
       if (isCloudReady() && auth.currentUser?.uid) {
-        syncDocToCloud(COLLECTIONS.ACCOUNTS, updatedAcc.id, toFirestoreAccount(updatedAcc, auth.currentUser.uid));
+        await syncAccountToCloud(updatedAcc, auth.currentUser.uid, newHash, true);
       }
       return { success: true };
     }
@@ -1295,11 +1378,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     try {
-      await apiClient.resetPasswordWithPhone(cleanUser, cleanPhone, cleanNew);
-      const cloudAcc = cloudSnapshotRef.current.accounts.find(
-        (a) => a.username.toLowerCase() === cleanUser
-      );
-      if (cloudAcc && isCloudReady() && auth.currentUser?.uid) {
+      const firebaseIdToken = await auth.currentUser?.getIdToken().catch(() => undefined);
+      await apiClient.resetPasswordWithPhone(cleanUser, cleanPhone, cleanNew, firebaseIdToken);
+      const cloudAcc =
+        cloudSnapshotRef.current.accounts.find((a) => a.username.toLowerCase() === cleanUser) ||
+        accounts.find((a) => a.username.toLowerCase() === cleanUser);
+      if (cloudAcc) {
         const newHash = await hashPassword(cleanNew);
         const updatedAcc: UserAccount = {
           ...cloudAcc,
@@ -1310,13 +1394,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           mustChangePassword: false,
           updatedAt: new Date().toISOString(),
         };
-        syncDocToCloud(COLLECTIONS.ACCOUNTS, updatedAcc.id, toFirestoreAccount(updatedAcc, auth.currentUser.uid));
+        setAccounts((prev) => prev.map((a) => (a.id === updatedAcc.id ? updatedAcc : a)));
+        if (isCloudReady() && auth.currentUser?.uid) {
+          await syncAccountToCloud(updatedAcc, auth.currentUser.uid, newHash, true);
+        }
       }
       return { success: true };
     } catch (err: unknown) {
-      const cloudAcc = cloudSnapshotRef.current.accounts.find(
-        (a) => a.username.toLowerCase() === cleanUser
-      );
+      const cloudAcc =
+        cloudSnapshotRef.current.accounts.find((a) => a.username.toLowerCase() === cleanUser) ||
+        accounts.find((a) => a.username.toLowerCase() === cleanUser);
       if (cloudAcc) {
         const expectedPhone = (cloudAcc.registeredPhone || '').replace(/\s+/g, '');
         if (expectedPhone && expectedPhone === cleanPhone && cleanNew.length >= 4) {
@@ -1330,15 +1417,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             mustChangePassword: false,
             updatedAt: new Date().toISOString(),
           };
-          cloudSnapshotRef.current.accounts = cloudSnapshotRef.current.accounts.map((a) =>
-            a.id === updatedAcc.id ? updatedAcc : a
-          );
+          setAccounts((prev) => prev.map((a) => (a.id === updatedAcc.id ? updatedAcc : a)));
           if (isCloudReady() && auth.currentUser?.uid) {
-            await upsertCloudDoc(
-              COLLECTIONS.ACCOUNTS,
-              updatedAcc.id,
-              toFirestoreAccount(updatedAcc, auth.currentUser.uid)
-            );
+            await syncAccountToCloud(updatedAcc, auth.currentUser.uid, newHash, true);
           }
           return { success: true };
         }
@@ -1383,7 +1464,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (a.id !== accountId) return a;
         const nextAcc = { ...a, username: cleanUser, updatedAt: new Date().toISOString() };
         if (isCloudReady() && auth.currentUser?.uid) {
-          syncDocToCloud(COLLECTIONS.ACCOUNTS, nextAcc.id, toFirestoreAccount(nextAcc, auth.currentUser.uid));
+          void syncAccountToCloud(nextAcc, auth.currentUser.uid);
         }
         return nextAcc;
       })
@@ -1402,12 +1483,63 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const generateTemporaryPassword = async (accountId: string) => {
     markLocalMutation();
-    const res = await apiClient.generateTempPassword(accountId);
-    applyServerState(res.state, true);
-    if (res.account && isCloudReady() && auth.currentUser?.uid) {
-      syncDocToCloud(COLLECTIONS.ACCOUNTS, res.account.id, toFirestoreAccount(res.account, auth.currentUser.uid));
+    if (!isCloudOnlySessionRef.current) {
+      try {
+        const res = await apiClient.generateTempPassword(accountId);
+        applyServerState(res.state, true);
+        if (res.account) {
+          const resolvedHash =
+            res.passwordHash && isValidPasswordHash(res.passwordHash, res.account.id)
+              ? res.passwordHash
+              : await hashPassword(res.tempPassword);
+          const updatedWithHash: UserAccount = {
+            ...res.account,
+            password: '••••••••',
+            passwordHash: resolvedHash,
+            isTemporaryPassword: true,
+            temporaryPasswordString: res.tempPassword,
+            mustChangePassword: true,
+          };
+          if (isCloudReady() && auth.currentUser?.uid) {
+            await syncAccountToCloud(
+              updatedWithHash,
+              auth.currentUser.uid,
+              resolvedHash,
+              true
+            );
+          }
+          return { tempPassword: res.tempPassword, account: updatedWithHash };
+        }
+        return { tempPassword: res.tempPassword, account: res.account };
+      } catch (err: unknown) {
+        const status = (err as { status?: number })?.status;
+        if (status !== 401) throw err;
+      }
     }
-    return { tempPassword: res.tempPassword, account: res.account };
+
+    const target =
+      cloudSnapshotRef.current.accounts.find((a) => a.id === accountId) ||
+      accounts.find((a) => a.id === accountId);
+    if (!target) {
+      throw new Error('الحساب غير موجود');
+    }
+    const randomCode = Math.floor(100 + Math.random() * 900);
+    const tempPassword = `Mikhail@${randomCode}`;
+    const newHash = await hashPassword(tempPassword);
+    const updatedAcc: UserAccount = {
+      ...target,
+      password: '••••••••',
+      passwordHash: newHash,
+      temporaryPasswordString: tempPassword,
+      isTemporaryPassword: true,
+      mustChangePassword: true,
+      updatedAt: new Date().toISOString(),
+    };
+    setAccounts((prev) => prev.map((a) => (a.id === updatedAcc.id ? updatedAcc : a)));
+    if (isCloudReady() && auth.currentUser?.uid) {
+      await syncAccountToCloud(updatedAcc, auth.currentUser.uid, newHash, true);
+    }
+    return { tempPassword, account: updatedAcc };
   };
 
   const addNewUserAccount = async (
@@ -1415,14 +1547,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   ): Promise<{ success: boolean; error?: string; account?: UserAccount }> => {
     try {
       markLocalMutation();
+      const rawPass =
+        (accountData.temporaryPasswordString && accountData.temporaryPasswordString.trim()) ||
+        (accountData.password && accountData.password !== '••••••••' && accountData.password.trim()) ||
+        'Mikhail@123';
       const res = await apiClient.createAccount({
         ...accountData,
       });
       applyServerState(res.state, true);
 
+      const resolvedHash =
+        res.passwordHash && isValidPasswordHash(res.passwordHash, res.account.id)
+          ? res.passwordHash
+          : await hashPassword(rawPass);
+      const createdWithHash: UserAccount = {
+        ...res.account,
+        password: '••••••••',
+        passwordHash: resolvedHash,
+      };
+
       if (isCloudReady() && auth.currentUser?.uid) {
         const uid = auth.currentUser.uid;
-        syncDocToCloud(COLLECTIONS.ACCOUNTS, res.account.id, toFirestoreAccount(res.account, uid));
+        await syncAccountToCloud(createdWithHash, uid, resolvedHash, true);
         const linkedStudent = res.state.students.find((s) => s.id === res.account.id);
         if (linkedStudent) {
           syncDocToCloud(COLLECTIONS.STUDENTS, linkedStudent.id, toFirestoreStudent(linkedStudent, uid));
@@ -1433,7 +1579,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       }
 
-      return { success: true, account: res.account };
+      return { success: true, account: createdWithHash };
     } catch (err: unknown) {
       return {
         success: false,
@@ -1547,7 +1693,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         username: cleanUsername,
         temporaryPassword: tempPass,
       })
-      .then((res) => applyServerState(res.state))
+      .then((res) => {
+        applyServerState(res.state);
+        if (res.account && isValidPasswordHash(res.account.passwordHash, res.account.id) && isCloudReady() && auth.currentUser?.uid) {
+          void syncAccountToCloud(res.account, auth.currentUser.uid, res.account.passwordHash);
+        }
+      })
       .catch((err) => {
         setCloudError(err instanceof Error ? err.message : 'تعذر إضافة المخدوم على الخادم');
         void refreshFromServer();
@@ -1556,7 +1707,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (isCloudReady() && auth.currentUser?.uid) {
       const uid = auth.currentUser.uid;
       syncDocToCloud(COLLECTIONS.STUDENTS, newStudent.id, toFirestoreStudent(newStudent, uid));
-      syncDocToCloud(COLLECTIONS.ACCOUNTS, newAccount.id, toFirestoreAccount(newAccount, uid));
+      void syncAccountToCloud(newAccount, uid, newAccount.passwordHash);
     }
 
     return newStudent;
@@ -1678,7 +1829,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
           const freshAcc = res.state.accounts.find((a) => a.id === updatedStudent.id);
           if (freshAcc) {
-            syncDocToCloud(COLLECTIONS.ACCOUNTS, freshAcc.id, toFirestoreAccount(freshAcc, uid));
+            void syncAccountToCloud(freshAcc, uid);
           }
         }
 
@@ -1715,7 +1866,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const uid = auth.currentUser.uid;
       syncDocToCloud(COLLECTIONS.STUDENTS, updatedStudent.id, toFirestoreStudent(updatedStudent, uid));
       if (nextAcc) {
-        syncDocToCloud(COLLECTIONS.ACCOUNTS, nextAcc.id, toFirestoreAccount(nextAcc, uid));
+        void syncAccountToCloud(nextAcc, uid);
       }
     }
     return { success: true };
@@ -1954,12 +2105,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (isCloudReady() && auth.currentUser?.uid) {
           const uid = auth.currentUser.uid;
           const createdStd = res.state.students.find((s) => s.id === newId);
-          const createdAcc = res.state.accounts.find((a) => a.id === newId);
+          const createdAcc = res.account || res.state.accounts.find((a) => a.id === newId);
           if (createdStd) {
             syncDocToCloud(COLLECTIONS.STUDENTS, createdStd.id, toFirestoreStudent(createdStd, uid));
           }
           if (createdAcc) {
-            syncDocToCloud(COLLECTIONS.ACCOUNTS, createdAcc.id, toFirestoreAccount(createdAcc, uid));
+            const resolvedHash = isValidPasswordHash(createdAcc.passwordHash, createdAcc.id)
+              ? createdAcc.passwordHash
+              : await hashPassword('Student@2026');
+            void syncAccountToCloud(createdAcc, uid, resolvedHash);
           }
         }
       } catch (err: unknown) {
@@ -2254,7 +2408,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         username: cleanUsername,
         temporaryPassword: tempPass,
       })
-      .then((res) => applyServerState(res.state))
+      .then((res) => {
+        applyServerState(res.state);
+        if (res.account && isValidPasswordHash(res.account.passwordHash, res.account.id) && isCloudReady() && auth.currentUser?.uid) {
+          void syncAccountToCloud(res.account, auth.currentUser.uid, res.account.passwordHash);
+        }
+      })
       .catch((err) => {
         setCloudError(err instanceof Error ? err.message : 'تعذر إضافة الخادم على الخادم');
         void refreshFromServer();
@@ -2263,7 +2422,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (isCloudReady() && auth.currentUser?.uid) {
       const uid = auth.currentUser.uid;
       syncDocToCloud(COLLECTIONS.SERVANTS, newServant.id, toFirestoreServant(newServant, uid));
-      syncDocToCloud(COLLECTIONS.ACCOUNTS, newAccount.id, toFirestoreAccount(newAccount, uid));
+      void syncAccountToCloud(newAccount, uid, newAccount.passwordHash);
     }
 
     return newServant;
@@ -2377,7 +2536,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
           const freshAccount = res.state.accounts.find((a) => a.id === updatedServant.id);
           if (freshAccount) {
-            syncDocToCloud(COLLECTIONS.ACCOUNTS, freshAccount.id, toFirestoreAccount(freshAccount, uid));
+            void syncAccountToCloud(freshAccount, uid);
           }
 
           if (existingServant.name !== freshServant.name) {
@@ -2426,7 +2585,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const uid = auth.currentUser.uid;
       syncDocToCloud(COLLECTIONS.SERVANTS, updatedServant.id, toFirestoreServant(updatedServant, uid));
       if (nextAcc) {
-        syncDocToCloud(COLLECTIONS.ACCOUNTS, nextAcc.id, toFirestoreAccount(nextAcc, uid));
+        void syncAccountToCloud(nextAcc, uid);
       }
     }
     return { success: true };
@@ -2483,7 +2642,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
           const freshAccount = res.state.accounts.find((a) => a.id === currentServant.id);
           if (freshAccount) {
-            syncDocToCloud(COLLECTIONS.ACCOUNTS, freshAccount.id, toFirestoreAccount(freshAccount, uid));
+            void syncAccountToCloud(freshAccount, uid);
           }
 
           if (currentServant.name !== freshServant.name) {
@@ -2566,7 +2725,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             }
             const updatedAcc = res.state.accounts.find((a) => a.id === updatedReq.studentId);
             if (updatedAcc) {
-              syncDocToCloud(COLLECTIONS.ACCOUNTS, updatedAcc.id, toFirestoreAccount(updatedAcc, uid));
+              void syncAccountToCloud(updatedAcc, uid);
             }
           }
         }
@@ -3199,10 +3358,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       .resetDefault()
       .then(async (res) => {
         if (res.state && isCloudReady()) {
+          const preservedAccounts = res.state.accounts.map((acc) => {
+            const keptHash = getPreservedAccountHash(acc.id);
+            return keptHash ? { ...acc, passwordHash: keptHash } : acc;
+          });
           await replaceCloudDatabase({
             students: res.state.students,
             servants: res.state.servants,
-            accounts: res.state.accounts,
+            accounts: preservedAccounts,
             schedules: res.state.schedules,
             visitationSchedules: res.state.visitationSchedules,
             announcements: res.state.announcements,

@@ -14,6 +14,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
+import { hashPasswordSync } from '../utils/cryptoHelper';
 import {
   Announcement,
   DataChangeRequest,
@@ -88,11 +89,25 @@ function buildPreservedDocData(
   existingData?: Record<string, unknown>
 ): Record<string, unknown> {
   if (!existingData) {
-    return {
+    const newPayload: Record<string, unknown> = {
       ...data,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     };
+    if (col === COLLECTIONS.ACCOUNTS) {
+      const docId = String(data.id || '').trim();
+      const maskedHash = docId ? hashPasswordSync('••••••••', docId) : '';
+      if (
+        !newPayload.passwordHash ||
+        typeof newPayload.passwordHash !== 'string' ||
+        !newPayload.passwordHash.startsWith('sha256:') ||
+        newPayload.passwordHash.length < 32 ||
+        (maskedHash && newPayload.passwordHash === maskedHash)
+      ) {
+        newPayload.passwordHash = hashPasswordSync('Mikhail@2026', docId || 'acc');
+      }
+    }
+    return newPayload;
   }
 
   const payload: Record<string, unknown> = {
@@ -102,7 +117,18 @@ function buildPreservedDocData(
     updatedAt: serverTimestamp(),
   };
 
-  if (col === COLLECTIONS.ANNOUNCEMENTS) {
+  if (col === COLLECTIONS.ACCOUNTS) {
+    const docId = String(existingData.id || data.id || '').trim();
+    const maskedHash = docId ? hashPasswordSync('••••••••', docId) : '';
+    const incomingHash = typeof data.passwordHash === 'string' ? data.passwordHash : '';
+    const isIncomingValid =
+      incomingHash.startsWith('sha256:') &&
+      incomingHash.length >= 32 &&
+      (!maskedHash || incomingHash !== maskedHash);
+    if (!isIncomingValid && typeof existingData.passwordHash === 'string' && existingData.passwordHash.length >= 32) {
+      payload.passwordHash = existingData.passwordHash;
+    }
+  } else if (col === COLLECTIONS.ANNOUNCEMENTS) {
     if (existingData.date !== undefined) payload.date = existingData.date;
     if (existingData.authorName !== undefined) payload.authorName = existingData.authorName;
     if (existingData.authorRole !== undefined) payload.authorRole = existingData.authorRole;
@@ -150,13 +176,14 @@ export async function upsertCloudDoc(
         )
       );
     } else {
-      await setDoc(ref, {
-        ...data,
-        id: cleanId,
-        ownerUid: uid,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+      await setDoc(
+        ref,
+        buildPreservedDocData(collectionName, {
+          ...data,
+          id: cleanId,
+          ownerUid: uid,
+        })
+      );
     }
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
@@ -198,7 +225,13 @@ export function subscribeCollection<T>(
         const raw = docSnap.data() as Record<string, unknown>;
         const tsMs = extractTimestampMs(raw.updatedAt);
         if (tsMs > maxUpdatedMs) maxUpdatedMs = tsMs;
-        items.push({ ...raw, id: docSnap.id } as T);
+        const createdMs = extractTimestampMs(raw.createdAt);
+        items.push({
+          ...raw,
+          id: docSnap.id,
+          ...(createdMs > 0 ? { createdAt: new Date(createdMs).toISOString() } : {}),
+          ...(tsMs > 0 ? { updatedAt: new Date(tsMs).toISOString() } : {}),
+        } as T);
       });
       onItems(items, maxUpdatedMs);
     },

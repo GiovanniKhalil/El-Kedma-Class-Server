@@ -12,6 +12,18 @@ import {
   VisitationStatus,
   WeeklyScheduleItem,
 } from '../types';
+import { auth, ensureFirebaseSession } from '../firebase';
+
+async function resolveFirebaseIdToken(explicitToken?: string): Promise<string | undefined> {
+  if (explicitToken) return explicitToken;
+  try {
+    const user = auth.currentUser || (await ensureFirebaseSession());
+    if (!user) return undefined;
+    return await user.getIdToken();
+  } catch {
+    return undefined;
+  }
+}
 
 const TOKEN_STORAGE_KEY = 'ss_session_token_v1';
 
@@ -205,8 +217,9 @@ export const apiClient = {
     }),
 
   // Auth
-  login: (username: string, password: string) =>
-    apiRequest<{
+  login: async (username: string, password: string, firebaseIdToken?: string) => {
+    const resolvedToken = await resolveFirebaseIdToken(firebaseIdToken);
+    return apiRequest<{
       success: boolean;
       token: string;
       requirePasswordChange: boolean;
@@ -214,8 +227,13 @@ export const apiClient = {
       state: ServerProjectedState;
     }>('/api/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ username, password }),
-    }),
+      body: JSON.stringify({
+        username,
+        password,
+        ...(resolvedToken ? { firebaseIdToken: resolvedToken } : {}),
+      }),
+    });
+  },
 
   logout: () =>
     apiRequest<{ success: boolean }>('/api/auth/logout', {
@@ -232,33 +250,55 @@ export const apiClient = {
   fetchState: () =>
     apiRequest<{ state: ServerProjectedState }>('/api/state'),
 
-  lookupRecovery: (username: string) =>
-    apiRequest<LookupRecoveryResult>('/api/auth/lookup-recovery', {
+  lookupRecovery: async (username: string, firebaseIdToken?: string) => {
+    const resolvedToken = await resolveFirebaseIdToken(firebaseIdToken);
+    return apiRequest<LookupRecoveryResult>('/api/auth/lookup-recovery', {
       method: 'POST',
-      body: JSON.stringify({ username }),
-    }),
+      body: JSON.stringify({
+        username,
+        ...(resolvedToken ? { firebaseIdToken: resolvedToken } : {}),
+      }),
+    });
+  },
 
   changePassword: (newPassword: string) =>
-    apiRequest<{ success: boolean; state: ServerProjectedState }>('/api/auth/change-password', {
-      method: 'POST',
-      body: JSON.stringify({ newPassword }),
-    }),
+    apiRequest<{ success: boolean; passwordHash?: string; state: ServerProjectedState }>(
+      '/api/auth/change-password',
+      {
+        method: 'POST',
+        body: JSON.stringify({ newPassword }),
+      }
+    ),
 
-  resetPasswordWithPhone: (username: string, phone: string, newPassword: string) =>
-    apiRequest<{ success: boolean }>('/api/auth/reset-password-phone', {
+  resetPasswordWithPhone: async (
+    username: string,
+    phone: string,
+    newPassword: string,
+    firebaseIdToken?: string
+  ) => {
+    const resolvedToken = await resolveFirebaseIdToken(firebaseIdToken);
+    return apiRequest<{ success: boolean }>('/api/auth/reset-password-phone', {
       method: 'POST',
-      body: JSON.stringify({ username, phone, newPassword }),
-    }),
+      body: JSON.stringify({
+        username,
+        phone,
+        newPassword,
+        ...(resolvedToken ? { firebaseIdToken: resolvedToken } : {}),
+      }),
+    });
+  },
 
   // Accounts
   createAccount: (payload: Record<string, unknown>) =>
-    apiRequest<{ success: boolean; account: UserAccount; state: ServerProjectedState }>(
-      '/api/accounts',
-      {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      }
-    ),
+    apiRequest<{
+      success: boolean;
+      passwordHash?: string;
+      account: UserAccount;
+      state: ServerProjectedState;
+    }>('/api/accounts', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 
   updateAccountUsername: (accountId: string, username: string) =>
     apiRequest<{ success: boolean; state: ServerProjectedState }>(
@@ -273,6 +313,7 @@ export const apiClient = {
     apiRequest<{
       success: boolean;
       tempPassword: string;
+      passwordHash?: string;
       account: UserAccount;
       state: ServerProjectedState;
     }>(`/api/accounts/${encodeURIComponent(accountId)}/temp-password`, {
@@ -281,13 +322,15 @@ export const apiClient = {
 
   // Students
   createStudent: (payload: Record<string, unknown>) =>
-    apiRequest<{ success: boolean; student: Student; state: ServerProjectedState }>(
-      '/api/students',
-      {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      }
-    ),
+    apiRequest<{
+      success: boolean;
+      student: Student;
+      account?: UserAccount;
+      state: ServerProjectedState;
+    }>('/api/students', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 
   updateStudent: (student: Student, username?: string) =>
     apiRequest<{ success: boolean; state: ServerProjectedState }>(
@@ -350,13 +393,15 @@ export const apiClient = {
 
   // Servants
   createServant: (payload: Record<string, unknown>) =>
-    apiRequest<{ success: boolean; servant: Servant; state: ServerProjectedState }>(
-      '/api/servants',
-      {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      }
-    ),
+    apiRequest<{
+      success: boolean;
+      servant: Servant;
+      account?: UserAccount;
+      state: ServerProjectedState;
+    }>('/api/servants', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 
   updateServant: (servant: Servant, username?: string) =>
     apiRequest<{ success: boolean; state: ServerProjectedState }>(

@@ -106,12 +106,36 @@ export function toFirestoreServant(servant: Servant, ownerUid: string) {
   };
 }
 
-export function toFirestoreAccount(account: UserAccount, ownerUid: string) {
+export function isValidPasswordHash(hash: unknown, accountId: string): hash is string {
+  if (typeof hash !== 'string' || !hash.startsWith('sha256:') || hash.length < 32) {
+    return false;
+  }
+  const maskedHash = hashPasswordSync('••••••••', accountId);
+  return hash !== maskedHash;
+}
+
+export function toFirestoreAccount(
+  account: UserAccount,
+  ownerUid: string,
+  preservedPasswordHash?: string
+) {
   const id = sanitizeId(account.id, 'acc');
-  const passwordHash =
-    account.passwordHash && account.passwordHash.length >= 32
-      ? clampStr(account.passwordHash, 200)
-      : hashPasswordSync(account.password || 'Mikhail@2026', id);
+  let passwordHash: string;
+  if (isValidPasswordHash(account.passwordHash, id)) {
+    passwordHash = clampStr(account.passwordHash, 200);
+  } else if (isValidPasswordHash(preservedPasswordHash, id)) {
+    passwordHash = clampStr(preservedPasswordHash, 200);
+  } else if (account.password && account.password !== '••••••••') {
+    passwordHash = hashPasswordSync(account.password, id);
+  } else if (
+    account.temporaryPasswordString &&
+    account.temporaryPasswordString !== '••••••••'
+  ) {
+    passwordHash = hashPasswordSync(account.temporaryPasswordString, id);
+  } else {
+    // Masked sentinel so buildPreservedDocData preserves any existing Firestore hash
+    passwordHash = hashPasswordSync('••••••••', id);
+  }
 
   return {
     id,
