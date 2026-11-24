@@ -99,7 +99,7 @@ export const ServantProfile: React.FC = () => {
       payload.title = title.trim();
       payload.assignedGrade = assignedGrade;
       payload.email = email.trim();
-      payload.username = username.trim().toLowerCase();
+      payload.username = username.trim();
     }
 
     const res = await updateServantProfile(payload);

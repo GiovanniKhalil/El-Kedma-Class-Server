@@ -208,6 +208,12 @@ function clearSessionCookie(res: Response, req: Request) {
   res.setHeader('Set-Cookie', parts.join('; '));
 }
 
+function findAccountByExactUsername(username: string): AccountRecord | undefined {
+  const clean = username.trim();
+  if (!clean) return undefined;
+  return dbStore.getState().accounts.find((a) => a.username === clean);
+}
+
 function resolveAuthenticatedAccount(req: Request, allowQueryToken = true): AccountRecord | null {
   const token = extractTokenFromRequest(req, allowQueryToken);
   if (!token) return null;
@@ -216,7 +222,7 @@ function resolveAuthenticatedAccount(req: Request, allowQueryToken = true): Acco
 
   const account =
     dbStore.getAccountById(payload.userId) ||
-    (payload.username ? dbStore.getAccountByUsername(payload.username) : undefined);
+    (payload.username ? findAccountByExactUsername(payload.username) : undefined);
   if (account) return account;
 
   // On Vercel serverless, ephemeral /tmp storage may cold-start without hydrated non-seed accounts.
@@ -389,7 +395,7 @@ async function syncAccountsFromFirestoreWithToken(firebaseIdToken?: unknown): Pr
       const fields = docItem.fields || {};
       const docIdFromName = docItem.name ? docItem.name.split('/').pop() || '' : '';
       const id = (fields.id?.stringValue || docIdFromName).trim();
-      const username = (fields.username?.stringValue || '').trim().toLowerCase();
+      const username = (fields.username?.stringValue || '').trim();
       const passwordHash = (fields.passwordHash?.stringValue || '').trim();
       if (!id || !username) continue;
 
@@ -551,7 +557,7 @@ export function createApp() {
       return;
     }
 
-    const username = typeof req.body?.username === 'string' ? req.body.username.trim().toLowerCase() : '';
+    const username = typeof req.body?.username === 'string' ? req.body.username.trim() : '';
     const password = typeof req.body?.password === 'string' ? req.body.password.trim() : '';
 
     if (!username || !password) {
@@ -564,7 +570,7 @@ export function createApp() {
 
     await syncAccountsFromFirestoreWithToken(req.body?.firebaseIdToken);
 
-    const account = dbStore.getAccountByUsername(username);
+    const account = findAccountByExactUsername(username);
     if (!account) {
       res.status(401).json({
         success: false,
@@ -634,34 +640,14 @@ export function createApp() {
     });
   });
 
-  // Safe unauthenticated lookup for LoginPage badge & forgot-password phone hint (no sensitive list exposure)
-  app.post('/api/auth/lookup-recovery', async (req, res) => {
+  // Pre-login account lookup disabled so no user identity, role, or phone hint is exposed before authentication
+  app.post('/api/auth/lookup-recovery', (req, res) => {
     const clientIp = req.ip || 'unknown';
     if (!checkAuthRateLimit(`lookup:${clientIp}`, 80, 60_000)) {
       res.status(429).json({ found: false });
       return;
     }
-    const username = typeof req.body?.username === 'string' ? req.body.username.trim().toLowerCase() : '';
-    if (!username || username.length < 2) {
-      res.json({ found: false });
-      return;
-    }
-    await syncAccountsFromFirestoreWithToken(req.body?.firebaseIdToken);
-    const account = dbStore.getAccountByUsername(username);
-    if (!account) {
-      res.json({ found: false });
-      return;
-    }
-    const cleanPhone = (account.registeredPhone || '').replace(/\s+/g, '');
-    res.json({
-      found: true,
-      username: account.username,
-      name: account.name,
-      userType: account.userType,
-      role: account.role,
-      isTemporaryPassword: Boolean(account.isTemporaryPassword),
-      phoneLast4: cleanPhone.slice(-4),
-    });
+    res.json({ found: false });
   });
 
   app.post('/api/auth/change-password', requireAuth, (req: AuthedRequest, res) => {
@@ -700,13 +686,13 @@ export function createApp() {
       return;
     }
 
-    const username = typeof req.body?.username === 'string' ? req.body.username.trim().toLowerCase() : '';
+    const username = typeof req.body?.username === 'string' ? req.body.username.trim() : '';
     const phone = typeof req.body?.phone === 'string' ? req.body.phone.trim().replace(/\s+/g, '') : '';
     const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword.trim() : '';
 
     await syncAccountsFromFirestoreWithToken(req.body?.firebaseIdToken);
 
-    const account = dbStore.getAccountByUsername(username);
+    const account = findAccountByExactUsername(username);
     if (!account) {
       res.status(404).json({ success: false, error: 'اسم المستخدم غير مسجل' });
       return;
@@ -786,7 +772,7 @@ export function createApp() {
     const actor = req.authAccount!;
     const body = req.body || {};
     const name = typeof body.name === 'string' ? body.name.trim() : '';
-    const cleanUsername = typeof body.username === 'string' ? body.username.trim().toLowerCase() : '';
+    const cleanUsername = typeof body.username === 'string' ? body.username.trim() : '';
     const userType: 'servant' | 'student' = body.userType === 'servant' ? 'servant' : 'student';
     const rawRole = body.role as UserRole;
     const resolvedRole: UserRole =
@@ -806,7 +792,7 @@ export function createApp() {
       return;
     }
 
-    const existing = dbStore.getState().accounts.find((a) => a.username.toLowerCase() === cleanUsername);
+    const existing = dbStore.getState().accounts.find((a) => a.username === cleanUsername);
     if (existing) {
       res.status(409).json({ error: 'اسم المستخدم هذا مستخدم بالفعل لحساب آخر' });
       return;
@@ -918,7 +904,7 @@ export function createApp() {
   app.patch('/api/accounts/:id/username', requireAuth, requireHeadOrAssistant, (req: AuthedRequest, res) => {
     const actor = req.authAccount!;
     const targetId = req.params.id;
-    const newUsername = typeof req.body?.username === 'string' ? req.body.username.trim().toLowerCase() : '';
+    const newUsername = typeof req.body?.username === 'string' ? req.body.username.trim() : '';
 
     if (!newUsername || newUsername.length < 2 || newUsername.length > 80 || !/^[a-zA-Z0-9._-]+$/.test(newUsername)) {
       res.status(400).json({
@@ -941,7 +927,7 @@ export function createApp() {
       return;
     }
 
-    const conflict = st.accounts.some((a) => a.id !== targetId && a.username.toLowerCase() === newUsername);
+    const conflict = st.accounts.some((a) => a.id !== targetId && a.username === newUsername);
     if (conflict) {
       res.status(409).json({ error: 'اسم المستخدم هذا مستخدم بالفعل من قِبل حساب آخر' });
       return;
@@ -1071,9 +1057,9 @@ export function createApp() {
     };
 
     const baseUsername =
-      (typeof body.username === 'string' && body.username.trim().toLowerCase()) ||
+      (typeof body.username === 'string' && body.username.trim()) ||
       `std.${parentPhone.slice(-4) || Math.floor(1000 + Math.random() * 9000)}`;
-    const cleanUsername = st.accounts.some((a) => a.username.toLowerCase() === baseUsername)
+    const cleanUsername = st.accounts.some((a) => a.username === baseUsername)
       ? `${baseUsername}.${String(Date.now()).slice(-4)}`
       : baseUsername;
     const tempPass =
@@ -1138,14 +1124,14 @@ export function createApp() {
         });
         return;
       }
-      const cleanUser = rawUsername.trim().toLowerCase();
+      const cleanUser = rawUsername.trim();
       if (!cleanUser || cleanUser.length < 2 || cleanUser.length > 80 || !/^[a-zA-Z0-9._-]+$/.test(cleanUser)) {
         res.status(400).json({
           error: 'اسم المستخدم يجب أن يكون بين 2 و80 حرفاً ويحتوي على أحرف إنجليزية وأرقام أو (. _ -) فقط',
         });
         return;
       }
-      const conflict = st.accounts.some((a) => a.id !== studentId && a.username.toLowerCase() === cleanUser);
+      const conflict = st.accounts.some((a) => a.id !== studentId && a.username === cleanUser);
       if (conflict) {
         res.status(409).json({ error: 'اسم المستخدم هذا مستخدم بالفعل من قِبل حساب آخر' });
         return;
@@ -1479,9 +1465,9 @@ export function createApp() {
     };
 
     const baseUsername =
-      (typeof body.username === 'string' && body.username.trim().toLowerCase()) ||
+      (typeof body.username === 'string' && body.username.trim()) ||
       `srv.${phone.slice(-4) || Math.floor(1000 + Math.random() * 9000)}`;
-    const cleanUsername = st.accounts.some((a) => a.username.toLowerCase() === baseUsername)
+    const cleanUsername = st.accounts.some((a) => a.username === baseUsername)
       ? `${baseUsername}.${String(Date.now()).slice(-4)}`
       : baseUsername;
     const tempPass =
@@ -1576,14 +1562,14 @@ export function createApp() {
 
     let nextUsername: string | undefined;
     if (typeof rawUsername === 'string') {
-      const cleanUser = rawUsername.trim().toLowerCase();
+      const cleanUser = rawUsername.trim();
       if (!cleanUser || cleanUser.length < 2 || cleanUser.length > 80 || !/^[a-zA-Z0-9._-]+$/.test(cleanUser)) {
         res.status(400).json({
           error: 'اسم المستخدم يجب أن يكون بين 2 و80 حرفاً ويحتوي على أحرف إنجليزية وأرقام أو (. _ -) فقط',
         });
         return;
       }
-      const conflict = st.accounts.some((a) => a.id !== servantId && a.username.toLowerCase() === cleanUser);
+      const conflict = st.accounts.some((a) => a.id !== servantId && a.username === cleanUser);
       if (conflict) {
         res.status(409).json({ error: 'اسم المستخدم هذا مستخدم بالفعل من قِبل حساب آخر' });
         return;
@@ -1670,7 +1656,7 @@ export function createApp() {
         });
         return;
       }
-      const cleanUser = updatedData.username.trim().toLowerCase();
+      const cleanUser = updatedData.username.trim();
       if (!cleanUser || cleanUser.length < 2 || cleanUser.length > 80 || !/^[a-zA-Z0-9._-]+$/.test(cleanUser)) {
         res.status(400).json({
           error: 'اسم المستخدم يجب أن يكون بين 2 و80 حرفاً ويحتوي على أحرف إنجليزية وأرقام أو (. _ -) فقط',
@@ -1679,7 +1665,7 @@ export function createApp() {
       }
       const conflict = dbStore
         .getState()
-        .accounts.some((a) => a.id !== actor.id && a.username.toLowerCase() === cleanUser);
+        .accounts.some((a) => a.id !== actor.id && a.username === cleanUser);
       if (conflict) {
         res.status(409).json({ error: 'اسم المستخدم هذا مستخدم بالفعل من قِبل حساب آخر' });
         return;

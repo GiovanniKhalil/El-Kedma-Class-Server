@@ -109,7 +109,7 @@ export const AccountManagementModal: React.FC<AccountManagementModalProps> = ({ 
       userType: newUserType,
       name: newName.trim(),
       role: newUserType === 'student' ? 'student' : newRole,
-      username: newUsername.trim().toLowerCase(),
+      username: newUsername.trim(),
       password: '••••••••',
       passwordHash: hashPasswordSync(cleanTempPass, newUsername.trim()),
       isTemporaryPassword: true,
@@ -542,7 +542,6 @@ export const AccountManagementModal: React.FC<AccountManagementModalProps> = ({ 
                     if (!newUsername) {
                       setNewUsername(
                         e.target.value
-                          .toLowerCase()
                           .replace(/[أإآا]/g, 'a')
                           .replace(/[ب]/g, 'b')
                           .replace(/[ت]/g, 't')

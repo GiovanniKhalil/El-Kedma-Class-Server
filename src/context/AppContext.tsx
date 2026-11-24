@@ -1157,7 +1157,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const login = async (username: string, password: string): Promise<LoginResult> => {
-    const cleanUsername = username.trim().toLowerCase();
+    const cleanUsername = username.trim();
     const cleanPassword = password.trim();
 
     // Ensure initial Firestore hydration completes before checking credentials on cold-start Vercel instances
@@ -1169,7 +1169,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const hasHydratedCloudAccounts =
       cloudSnapshotRef.current.hasHydratedAny && cloudSnapshotRef.current.accounts.length > 0;
     const matchedCloudAcc = hasHydratedCloudAccounts
-      ? cloudSnapshotRef.current.accounts.find((a) => a.username.toLowerCase() === cleanUsername)
+      ? cloudSnapshotRef.current.accounts.find((a) => a.username === cleanUsername)
       : undefined;
 
     if (matchedCloudAcc) {
@@ -1210,7 +1210,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           : accounts;
       const fallbackAcc =
         matchedCloudAcc ||
-        cloudAccounts.find((a) => a.username.toLowerCase() === cleanUsername);
+        cloudAccounts.find((a) => a.username === cleanUsername);
 
       if (fallbackAcc && (await verifyCloudAccountPassword(cleanPassword, fallbackAcc))) {
         clearStoredSessionToken();
@@ -1250,7 +1250,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const res = await apiClient.bootstrapAdmin({
         ...payload,
         name: payload.name.trim(),
-        username: payload.username.trim().toLowerCase(),
+        username: payload.username.trim(),
         phone: payload.phone.trim(),
         password: payload.password.trim(),
       });
@@ -1368,7 +1368,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const resetPasswordWithPhone = async (username: string, phone: string, newPassword: string) => {
-    const cleanUser = username.trim().toLowerCase();
+    const cleanUser = username.trim();
     const cleanPhone = phone.replace(/\s+/g, '');
     const cleanNew = newPassword.trim();
 
@@ -1381,8 +1381,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const firebaseIdToken = await auth.currentUser?.getIdToken().catch(() => undefined);
       await apiClient.resetPasswordWithPhone(cleanUser, cleanPhone, cleanNew, firebaseIdToken);
       const cloudAcc =
-        cloudSnapshotRef.current.accounts.find((a) => a.username.toLowerCase() === cleanUser) ||
-        accounts.find((a) => a.username.toLowerCase() === cleanUser);
+        cloudSnapshotRef.current.accounts.find((a) => a.username === cleanUser) ||
+        accounts.find((a) => a.username === cleanUser);
       if (cloudAcc) {
         const newHash = await hashPassword(cleanNew);
         const updatedAcc: UserAccount = {
@@ -1402,8 +1402,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return { success: true };
     } catch (err: unknown) {
       const cloudAcc =
-        cloudSnapshotRef.current.accounts.find((a) => a.username.toLowerCase() === cleanUser) ||
-        accounts.find((a) => a.username.toLowerCase() === cleanUser);
+        cloudSnapshotRef.current.accounts.find((a) => a.username === cleanUser) ||
+        accounts.find((a) => a.username === cleanUser);
       if (cloudAcc) {
         const expectedPhone = (cloudAcc.registeredPhone || '').replace(/\s+/g, '');
         if (expectedPhone && expectedPhone === cleanPhone && cleanNew.length >= 4) {
@@ -1434,7 +1434,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // ==================== ADMIN ACCOUNT ACTIONS ====================
   const updateUserUsername = (accountId: string, newUsername: string) => {
-    const cleanUser = newUsername.trim().toLowerCase();
+    const cleanUser = newUsername.trim();
     if (!cleanUser) {
       return { success: false, error: 'اسم المستخدم لا يمكن أن يكون فارغاً' };
     }
@@ -1453,7 +1453,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       };
     }
 
-    const exists = accounts.some((a) => a.id !== accountId && a.username.toLowerCase() === cleanUser);
+    const exists = accounts.some((a) => a.id !== accountId && a.username === cleanUser);
     if (exists) {
       return { success: false, error: 'اسم المستخدم هذا مستخدم بالفعل من قِبل حساب آخر' };
     }
@@ -1659,9 +1659,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const now = new Date().toISOString();
     const baseUsername =
-      studentData.username?.trim().toLowerCase() ||
+      studentData.username?.trim() ||
       `std.${studentData.parentPhone.slice(-4) || Math.floor(1000 + Math.random() * 9000)}`;
-    const cleanUsername = accounts.some((a) => a.username.toLowerCase() === baseUsername)
+    const cleanUsername = accounts.some((a) => a.username === baseUsername)
       ? `${baseUsername}.${String(Date.now()).slice(-4)}`
       : baseUsername;
     const tempPass = studentData.temporaryPassword?.trim() || 'Student@2026';
@@ -1802,14 +1802,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           error: 'غير مصرح: تعديل اسم المستخدم متاح لأمين ومساعد أمين الفصل فقط',
         };
       }
-      const cleanUser = newUsername.trim().toLowerCase();
+      const cleanUser = newUsername.trim();
       if (!cleanUser || cleanUser.length < 2 || cleanUser.length > 80 || !/^[a-zA-Z0-9._-]+$/.test(cleanUser)) {
         return {
           success: false,
           error: 'اسم المستخدم يجب أن يكون بين 2 و80 حرفاً ويحتوي على أحرف إنجليزية وأرقام أو (. _ -) فقط',
         };
       }
-      const conflict = accounts.some((a) => a.id !== updatedStudent.id && a.username.toLowerCase() === cleanUser);
+      const conflict = accounts.some((a) => a.id !== updatedStudent.id && a.username === cleanUser);
       if (conflict) {
         return { success: false, error: 'اسم المستخدم هذا مستخدم بالفعل من قِبل حساب آخر' };
       }
@@ -2057,7 +2057,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     markLocalMutation();
-    const usedUsernames = new Set(accounts.map((a) => a.username.toLowerCase()));
+    const usedUsernames = new Set(accounts.map((a) => a.username));
     const failed: Array<{ name: string; error: string }> = [];
     let successCount = 0;
     let latestState: ServerProjectedState | null = null;
@@ -2374,9 +2374,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const now = new Date().toISOString();
     const baseUsername =
-      servantData.username?.trim().toLowerCase() ||
+      servantData.username?.trim() ||
       `srv.${servantData.phone.slice(-4) || Math.floor(1000 + Math.random() * 9000)}`;
-    const cleanUsername = accounts.some((a) => a.username.toLowerCase() === baseUsername)
+    const cleanUsername = accounts.some((a) => a.username === baseUsername)
       ? `${baseUsername}.${String(Date.now()).slice(-4)}`
       : baseUsername;
     const tempPass = servantData.temporaryPassword?.trim() || 'Servant@2026';
@@ -2509,14 +2509,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     let nextUsername: string | undefined;
     if (typeof newUsername === 'string') {
-      const cleanUser = newUsername.trim().toLowerCase();
+      const cleanUser = newUsername.trim();
       if (!cleanUser || cleanUser.length < 2 || cleanUser.length > 80 || !/^[a-zA-Z0-9._-]+$/.test(cleanUser)) {
         return {
           success: false,
           error: 'اسم المستخدم يجب أن يكون بين 2 و80 حرفاً ويحتوي على أحرف إنجليزية وأرقام أو (. _ -) فقط',
         };
       }
-      const conflict = accounts.some((a) => a.id !== updatedServant.id && a.username.toLowerCase() === cleanUser);
+      const conflict = accounts.some((a) => a.id !== updatedServant.id && a.username === cleanUser);
       if (conflict) {
         return { success: false, error: 'اسم المستخدم هذا مستخدم بالفعل من قِبل حساب آخر' };
       }
@@ -2534,7 +2534,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           const freshServant = res.state.servants.find((s) => s.id === updatedServant.id) || updatedServant;
           syncDocToCloud(COLLECTIONS.SERVANTS, freshServant.id, toFirestoreServant(freshServant, uid));
 
-          const freshAccount = res.state.accounts.find((a) => a.id === updatedServant.id);
+          const baseAccount =
+            accounts.find((a) => a.id === updatedServant.id) ||
+            cloudSnapshotRef.current.accounts.find((a) => a.id === updatedServant.id);
+          const freshAccount =
+            res.state.accounts.find((a) => a.id === updatedServant.id) ||
+            (baseAccount
+              ? {
+                  ...baseAccount,
+                  name: freshServant.name,
+                  role: freshServant.role,
+                  registeredPhone: freshServant.phone || baseAccount.registeredPhone,
+                  ...(nextUsername ? { username: nextUsername } : {}),
+                  updatedAt: new Date().toISOString(),
+                }
+              : undefined);
           if (freshAccount) {
             void syncAccountToCloud(freshAccount, uid);
           }
@@ -2564,7 +2578,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     cloudSnapshotRef.current.servants = cloudSnapshotRef.current.servants.map((s) =>
       s.id === updatedServant.id ? updatedServant : s
     );
-    const existingAcc = accounts.find((a) => a.id === updatedServant.id);
+    const existingAcc =
+      accounts.find((a) => a.id === updatedServant.id) ||
+      cloudSnapshotRef.current.accounts.find((a) => a.id === updatedServant.id);
     const nextAcc = existingAcc
       ? {
           ...existingAcc,
@@ -2608,14 +2624,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           error: 'غير مصرح: تعديل اسم المستخدم من البيانات الشخصية متاح لأمين الفصل فقط',
         };
       }
-      const cleanUser = updatedData.username.trim().toLowerCase();
+      const cleanUser = updatedData.username.trim();
       if (!cleanUser || cleanUser.length < 2 || cleanUser.length > 80 || !/^[a-zA-Z0-9._-]+$/.test(cleanUser)) {
         return {
           success: false,
           error: 'اسم المستخدم يجب أن يكون بين 2 و80 حرفاً ويحتوي على أحرف إنجليزية وأرقام أو (. _ -) فقط',
         };
       }
-      const conflict = accounts.some((a) => a.id !== currentServant.id && a.username.toLowerCase() === cleanUser);
+      const conflict = accounts.some((a) => a.id !== currentServant.id && a.username === cleanUser);
       if (conflict) {
         return { success: false, error: 'اسم المستخدم هذا مستخدم بالفعل من قِبل حساب آخر' };
       }
@@ -2640,7 +2656,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           const freshServant = res.state.servants.find((s) => s.id === currentServant.id) || updated;
           syncDocToCloud(COLLECTIONS.SERVANTS, freshServant.id, toFirestoreServant(freshServant, uid));
 
-          const freshAccount = res.state.accounts.find((a) => a.id === currentServant.id);
+          const baseAccount =
+            accounts.find((a) => a.id === currentServant.id) ||
+            cloudSnapshotRef.current.accounts.find((a) => a.id === currentServant.id);
+          const freshAccount =
+            res.state.accounts.find((a) => a.id === currentServant.id) ||
+            (baseAccount
+              ? {
+                  ...baseAccount,
+                  name: freshServant.name,
+                  registeredPhone: freshServant.phone || baseAccount.registeredPhone,
+                  ...(nextUsername ? { username: nextUsername } : {}),
+                  updatedAt: new Date().toISOString(),
+                }
+              : undefined);
           if (freshAccount) {
             void syncAccountToCloud(freshAccount, uid);
           }
@@ -2675,9 +2704,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     cloudSnapshotRef.current.servants = cloudSnapshotRef.current.servants.map((s) =>
       s.id === currentServant.id ? updated : s
     );
+    const existingAcc =
+      accounts.find((a) => a.id === currentServant.id) ||
+      cloudSnapshotRef.current.accounts.find((a) => a.id === currentServant.id);
+    const nextAcc = existingAcc
+      ? {
+          ...existingAcc,
+          name: updated.name,
+          registeredPhone: updated.phone || existingAcc.registeredPhone,
+          ...(nextUsername ? { username: nextUsername } : {}),
+          updatedAt: new Date().toISOString(),
+        }
+      : undefined;
+    if (nextAcc) {
+      setAccounts((prev) => prev.map((a) => (a.id === nextAcc.id ? nextAcc : a)));
+      cloudSnapshotRef.current.accounts = cloudSnapshotRef.current.accounts.map((a) =>
+        a.id === nextAcc.id ? nextAcc : a
+      );
+    }
     if (isCloudReady() && auth.currentUser?.uid) {
       const uid = auth.currentUser.uid;
       syncDocToCloud(COLLECTIONS.SERVANTS, updated.id, toFirestoreServant(updated, uid));
+      if (nextAcc) {
+        void syncAccountToCloud(nextAcc, uid);
+      }
     }
     return { success: true };
   };

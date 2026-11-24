@@ -45,7 +45,7 @@ export const AddStudentModal: React.FC<AddStudentModalProps> = ({
     parentPhone.trim()
       ? `std.${parentPhone.trim().slice(-4)}`
       : name.trim()
-      ? `${name.trim().split(' ')[0].toLowerCase()}.${Math.floor(100 + Math.random() * 900)}`
+      ? `${name.trim().split(' ')[0]}.${Math.floor(100 + Math.random() * 900)}`
       : 'student'
   );
 

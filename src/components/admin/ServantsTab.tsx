@@ -600,7 +600,7 @@ export const ServantsTab: React.FC = () => {
                     const srvAcc = accounts.find((a) => a.id === selectedServant.id);
                     const res = await updateServant(
                       updated,
-                      srvAcc ? editServantForm.username.trim().toLowerCase() : undefined
+                      srvAcc ? editServantForm.username.trim() : undefined
                     );
                     setIsSavingServantEdit(false);
                     if (!res.success) {

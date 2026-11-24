@@ -40,7 +40,7 @@ export function clampStr(val: unknown, maxLen: number, fallback = ''): string {
 }
 
 export function sanitizeUsername(raw: string, fallbackId: string): string {
-  const cleaned = raw.trim().toLowerCase().replace(/[^a-zA-Z0-9._\-]/g, '.').slice(0, 80);
+  const cleaned = raw.trim().replace(/[^a-zA-Z0-9._\-]/g, '.').slice(0, 80);
   if (cleaned.length >= 2 && USERNAME_REGEX.test(cleaned)) return cleaned;
   return `user.${sanitizeId(fallbackId, 'u').slice(0, 20)}`;
 }

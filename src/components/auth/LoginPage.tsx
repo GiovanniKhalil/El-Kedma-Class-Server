@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
-import { apiClient, LookupRecoveryResult } from '../../services/apiClient';
+import { apiClient } from '../../services/apiClient';
 import {
   Lock,
   User,
@@ -48,7 +48,6 @@ export const LoginPage: React.FC = () => {
   const [confirmRecoveryPassword, setConfirmRecoveryPassword] = useState('');
   const [recoverySuccess, setRecoverySuccess] = useState<string | null>(null);
   const [recoveryError, setRecoveryError] = useState<string | null>(null);
-  const [matchedAccount, setMatchedAccount] = useState<LookupRecoveryResult | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -66,35 +65,6 @@ export const LoginPage: React.FC = () => {
       cancelled = true;
     };
   }, []);
-
-  useEffect(() => {
-    if (needsBootstrap) {
-      setMatchedAccount(null);
-      return;
-    }
-    const clean = username.trim().toLowerCase();
-    if (clean.length < 2) {
-      setMatchedAccount(null);
-      return;
-    }
-    let cancelled = false;
-    const timer = window.setTimeout(() => {
-      apiClient
-        .lookupRecovery(clean)
-        .then((res) => {
-          if (!cancelled) {
-            setMatchedAccount(res.found ? res : null);
-          }
-        })
-        .catch(() => {
-          if (!cancelled) setMatchedAccount(null);
-        });
-    }, 180);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [username, needsBootstrap]);
 
   const handleBootstrapSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -145,9 +115,9 @@ export const LoginPage: React.FC = () => {
     setRecoveryError(null);
     setRecoverySuccess(null);
 
-    const targetUsername = matchedAccount?.username || username.trim().toLowerCase();
-    if (!matchedAccount || !targetUsername) {
-      setRecoveryError('يرجى كتابة اسم مستخدم صحيح أولاً للتعرف على الحساب');
+    const targetUsername = username.trim();
+    if (!targetUsername) {
+      setRecoveryError('يرجى كتابة اسم المستخدم أولاً');
       return;
     }
 
@@ -246,32 +216,6 @@ export const LoginPage: React.FC = () => {
               <div className="mb-5 p-3.5 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-xs font-bold flex items-start gap-2.5">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600" />
                 <div className="leading-relaxed">{errorMessage}</div>
-              </div>
-            )}
-
-            {/* Account Preview Badge when username recognized */}
-            {matchedAccount && (
-              <div className="mb-5 p-3 rounded-2xl bg-[#FAF6EE] border border-[#EADBCE] flex items-center gap-3 transition-all animate-in fade-in">
-                <div className="w-9 h-9 rounded-full bg-[#7A1523] text-white flex items-center justify-center text-sm font-bold shrink-0 shadow-2xs">
-                  {matchedAccount.userType === 'student' ? '👦' : '👨‍🏫'}
-                </div>
-                <div className="min-w-0 flex-1 text-right">
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-black text-xs text-[#2C1813] truncate">
-                      {matchedAccount.name}
-                    </span>
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                  </div>
-                  <span className="text-[11px] text-[#8C6B14] font-bold block truncate">
-                    {matchedAccount.role === 'head_servant'
-                      ? 'أمين الفصل'
-                      : matchedAccount.role === 'assistant_head'
-                      ? 'مساعد أمين الفصل'
-                      : matchedAccount.role === 'servant'
-                      ? 'خادم بالأسرة'
-                      : 'مخدوم'}
-                  </span>
-                </div>
               </div>
             )}
 
@@ -431,11 +375,6 @@ export const LoginPage: React.FC = () => {
                       {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
                   </div>
-                  {matchedAccount?.isTemporaryPassword && (
-                    <span className="inline-block mt-1.5 text-[11px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200">
-                      ⚡ الحساب مخصص بكلمة مرور مؤقتة - سيُطلب منك تعيين كلمة دائمة عند الدخول
-                    </span>
-                  )}
                 </div>
 
                 {/* Submit Button */}
@@ -462,15 +401,9 @@ export const LoginPage: React.FC = () => {
               <form onSubmit={handleRecoverySubmit} className="space-y-4">
                 <div className="p-3 bg-amber-50 border border-amber-200 rounded-2xl text-xs text-amber-900 leading-relaxed">
                   <strong>إعادة تعيين كلمة السر المنسية:</strong>
-                  {matchedAccount ? (
-                    <p className="mt-1">
-                      اسم المستخدم <strong>{matchedAccount.username}</strong> صحيح! لتأكيد هويتك وتعيين كلمة سر جديدة، أدخل رقم التليفون المسجل (أو رقم هاتف ولي الأمر).
-                    </p>
-                  ) : (
-                    <p className="mt-1">
-                      أدخل اسم المستخدم أولاً لتفعيل خطوة التحقق وإعادة تعيين كلمة السر.
-                    </p>
-                  )}
+                  <p className="mt-1">
+                    أدخل اسم المستخدم، ورقم التليفون المسجل بالحساب (أو رقم هاتف ولي الأمر)، وكلمة المرور الجديدة.
+                  </p>
                 </div>
 
                 {recoveryError && (
@@ -494,72 +427,65 @@ export const LoginPage: React.FC = () => {
                     type="text"
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
-                    placeholder="اكتب اسم المستخدم للتأكد منه"
+                    placeholder="اكتب اسم المستخدم الخاص بك"
                     className="w-full py-2.5 px-3.5 text-sm rounded-xl border border-[#EAE0D5] bg-[#FAF8F5] focus:bg-white focus:outline-none focus:border-[#7A1523] text-right font-medium"
                     required
                   />
                 </div>
 
-                {matchedAccount && (
-                  <>
-                    <div>
-                      <label className="block text-xs font-bold text-[#2C1813] mb-1 text-right">
-                        رقم الهاتف المسجل للحساب (أو هاتف ولي الأمر):
-                      </label>
-                      <div className="relative">
-                        <input
-                          type="tel"
-                          value={recoveryPhone}
-                          onChange={(e) => setRecoveryPhone(e.target.value)}
-                          placeholder="مثال: 01223456789"
-                          className="w-full py-2.5 px-3.5 pr-10 text-sm rounded-xl border border-[#EAE0D5] focus:outline-none focus:border-[#7A1523] text-right"
-                          required
-                        />
-                        <Phone className="w-4 h-4 text-slate-400 absolute right-3.5 top-3" />
-                      </div>
-                      <p className="text-[10px] text-slate-600 mt-1 text-right">
-                        تلميح: الرقم المسجل ينتهي بـ ({matchedAccount.phoneLast4 || '****'})
-                      </p>
-                    </div>
+                <div>
+                  <label className="block text-xs font-bold text-[#2C1813] mb-1 text-right">
+                    رقم الهاتف المسجل للحساب (أو هاتف ولي الأمر):
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="tel"
+                      value={recoveryPhone}
+                      onChange={(e) => setRecoveryPhone(e.target.value)}
+                      placeholder="مثال: 01223456789"
+                      className="w-full py-2.5 px-3.5 pr-10 text-sm rounded-xl border border-[#EAE0D5] focus:outline-none focus:border-[#7A1523] text-right"
+                      required
+                    />
+                    <Phone className="w-4 h-4 text-slate-400 absolute right-3.5 top-3" />
+                  </div>
+                </div>
 
-                    <div>
-                      <label className="block text-xs font-bold text-[#2C1813] mb-1 text-right">
-                        كلمة المرور الجديدة:
-                      </label>
-                      <input
-                        type={showPassword ? 'text' : 'password'}
-                        value={newRecoveryPassword}
-                        onChange={(e) => setNewRecoveryPassword(e.target.value)}
-                        placeholder="كلمة المرور الجديدة"
-                        className="w-full py-2.5 px-3.5 text-sm rounded-xl border border-[#EAE0D5] focus:outline-none focus:border-[#7A1523] text-right"
-                        required
-                      />
-                    </div>
+                <div>
+                  <label className="block text-xs font-bold text-[#2C1813] mb-1 text-right">
+                    كلمة المرور الجديدة:
+                  </label>
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    value={newRecoveryPassword}
+                    onChange={(e) => setNewRecoveryPassword(e.target.value)}
+                    placeholder="كلمة المرور الجديدة"
+                    className="w-full py-2.5 px-3.5 text-sm rounded-xl border border-[#EAE0D5] focus:outline-none focus:border-[#7A1523] text-right"
+                    required
+                  />
+                </div>
 
-                    <div>
-                      <label className="block text-xs font-bold text-[#2C1813] mb-1 text-right">
-                        تأكيد كلمة المرور الجديدة:
-                      </label>
-                      <input
-                        type={showPassword ? 'text' : 'password'}
-                        value={confirmRecoveryPassword}
-                        onChange={(e) => setConfirmRecoveryPassword(e.target.value)}
-                        placeholder="أعد إدخال كلمة المرور للتأكيد"
-                        className="w-full py-2.5 px-3.5 text-sm rounded-xl border border-[#EAE0D5] focus:outline-none focus:border-[#7A1523] text-right"
-                        required
-                      />
-                    </div>
+                <div>
+                  <label className="block text-xs font-bold text-[#2C1813] mb-1 text-right">
+                    تأكيد كلمة المرور الجديدة:
+                  </label>
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    value={confirmRecoveryPassword}
+                    onChange={(e) => setConfirmRecoveryPassword(e.target.value)}
+                    placeholder="أعد إدخال كلمة المرور للتأكيد"
+                    className="w-full py-2.5 px-3.5 text-sm rounded-xl border border-[#EAE0D5] focus:outline-none focus:border-[#7A1523] text-right"
+                    required
+                  />
+                </div>
 
-                    <button
-                      type="submit"
-                      disabled={isLoading}
-                      className="w-full py-3 px-4 bg-[#7A1523] hover:bg-[#620F1B] text-white rounded-xl font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-                    >
-                      <CheckCircle2 className="w-4 h-4 text-[#F5C542]" />
-                      تحديث كلمة السر وتسجيل الدخول
-                    </button>
-                  </>
-                )}
+                <button
+                  type="submit"
+                  disabled={isLoading}
+                  className="w-full py-3 px-4 bg-[#7A1523] hover:bg-[#620F1B] text-white rounded-xl font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  <CheckCircle2 className="w-4 h-4 text-[#F5C542]" />
+                  تحديث كلمة السر وتسجيل الدخول
+                </button>
 
                 <div className="pt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100">
                   <button

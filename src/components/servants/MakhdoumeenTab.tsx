@@ -206,7 +206,7 @@ export const MakhdoumeenTab: React.FC = () => {
 
     const stdAcc = accounts.find((a) => a.id === selectedStudent.id);
     const usernameArg =
-      isHeadOrAssistant && stdAcc ? editStudentForm.username.trim().toLowerCase() : undefined;
+      isHeadOrAssistant && stdAcc ? editStudentForm.username.trim() : undefined;
 
     const res = await updateStudent(updated, usernameArg);
     setIsSavingStudentEdit(false);
