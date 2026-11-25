@@ -3,10 +3,14 @@ import {
   DataChangeRequest,
   MonthlySchedule,
   MonthlyVisitationSchedule,
+  SCHEDULE_SEGMENT_DEFINITIONS,
+  ScheduleSegmentAssignment,
+  ScheduleSegmentKey,
   Servant,
   ServantChangeLog,
   Student,
   UserAccount,
+  WeeklyScheduleItem,
 } from '../types';
 import { hashPasswordSync } from '../utils/cryptoHelper';
 
@@ -153,7 +157,96 @@ export function toFirestoreAccount(
   };
 }
 
+function sanitizeScheduleSegments(
+  rawSegments: unknown
+): Record<ScheduleSegmentKey, ScheduleSegmentAssignment> {
+  const source =
+    rawSegments && typeof rawSegments === 'object'
+      ? (rawSegments as Record<string, Partial<ScheduleSegmentAssignment>>)
+      : {};
+  const result = {} as Record<ScheduleSegmentKey, ScheduleSegmentAssignment>;
+  for (const def of SCHEDULE_SEGMENT_DEFINITIONS) {
+    const seg = source[def.key];
+    result[def.key] = {
+      enabled: Boolean(seg?.enabled),
+      primary: clampStr(seg?.primary, 120, ''),
+      backup: clampStr(seg?.backup, 120, ''),
+    };
+  }
+  return result;
+}
+
+export function normalizeWeeklyScheduleItem(
+  rawWeek: Partial<WeeklyScheduleItem> & Record<string, unknown>,
+  index = 0
+): WeeklyScheduleItem {
+  const legacyTheme = clampStr(
+    rawWeek.weekTheme ?? rawWeek.lessonTopic,
+    300,
+    ''
+  );
+  const legacyVerse = clampStr(
+    rawWeek.bibleVerse ?? rawWeek.memoryVerse,
+    400,
+    ''
+  );
+  const firstTopic = clampStr(rawWeek.firstPrimaryLessonTopic, 300, '');
+  const firstVerse = clampStr(rawWeek.firstPrimaryVerse, 400, '');
+  const secondTopic = clampStr(rawWeek.secondPrimaryLessonTopic, 300, '');
+  const secondVerse = clampStr(rawWeek.secondPrimaryVerse, 400, '');
+
+  const resolvedTheme =
+    legacyTheme ||
+    (firstTopic && secondTopic && firstTopic !== secondTopic
+      ? `${firstTopic} (أولى) · ${secondTopic} (ثانية)`
+      : firstTopic || secondTopic);
+  const resolvedVerse =
+    legacyVerse ||
+    (firstVerse && secondVerse && firstVerse !== secondVerse
+      ? `${firstVerse} | ${secondVerse}`
+      : firstVerse || secondVerse);
+
+  return {
+    id: sanitizeId(typeof rawWeek.id === 'string' ? rawWeek.id : `w-${index + 1}`, 'w'),
+    weekNumber: Math.max(1, Number(rawWeek.weekNumber) || index + 1),
+    isoDate: clampStr(rawWeek.isoDate, 20, ''),
+    date: clampStr(rawWeek.date, 80, ''),
+    weekTheme: resolvedTheme,
+    bibleVerse: resolvedVerse,
+    ...(firstTopic ? { firstPrimaryLessonTopic: firstTopic } : {}),
+    ...(firstVerse ? { firstPrimaryVerse: firstVerse } : {}),
+    ...(secondTopic ? { secondPrimaryLessonTopic: secondTopic } : {}),
+    ...(secondVerse ? { secondPrimaryVerse: secondVerse } : {}),
+    lessonTeacher: clampStr(rawWeek.lessonTeacher, 240, ''),
+    lessonTeacherFirst: clampStr(rawWeek.lessonTeacherFirst, 120, ''),
+    lessonTeacherFirstBackup: clampStr(rawWeek.lessonTeacherFirstBackup, 120, ''),
+    lessonTeacherSecond: clampStr(rawWeek.lessonTeacherSecond, 120, ''),
+    lessonTeacherSecondBackup: clampStr(rawWeek.lessonTeacherSecondBackup, 120, ''),
+    segments: sanitizeScheduleSegments(rawWeek.segments),
+    notes: clampStr(rawWeek.notes, 1000, ''),
+  };
+}
+
+export function fromFirestoreSchedule(raw: MonthlySchedule): MonthlySchedule {
+  return {
+    ...raw,
+    weeks: Array.isArray(raw.weeks)
+      ? raw.weeks.map((w, idx) =>
+          normalizeWeeklyScheduleItem(w as unknown as Record<string, unknown>, idx)
+        )
+      : [],
+  };
+}
+
 export function toFirestoreSchedule(schedule: MonthlySchedule, ownerUid: string) {
+  const sanitizedWeeks = Array.isArray(schedule.weeks)
+    ? schedule.weeks
+        .slice(0, 20)
+        .map((w, idx) =>
+          normalizeWeeklyScheduleItem(w as unknown as Record<string, unknown>, idx)
+        )
+    : [];
+
   return {
     id: sanitizeId(schedule.id, 'sch'),
     ownerUid: sanitizeId(ownerUid, 'uid'),
@@ -161,7 +254,7 @@ export function toFirestoreSchedule(schedule: MonthlySchedule, ownerUid: string)
     targetGrade: ['first_primary', 'second_primary', 'both'].includes(schedule.targetGrade)
       ? schedule.targetGrade
       : 'both',
-    weeks: Array.isArray(schedule.weeks) ? schedule.weeks.slice(0, 20) : [],
+    weeks: sanitizedWeeks,
     updatedBy: clampStr(schedule.updatedBy, 120, 'أمين الفصل'),
   };
 }

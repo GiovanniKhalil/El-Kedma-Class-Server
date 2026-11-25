@@ -169,6 +169,40 @@ function createDefaultSegments(servants: Servant[]): Record<ScheduleSegmentKey, 
   };
 }
 
+function getFirstPrimaryTopic(week: Partial<WeeklyScheduleItem>): string {
+  return (week.firstPrimaryLessonTopic ?? week.lessonTopic ?? week.weekTheme ?? '').trim();
+}
+
+function getFirstPrimaryVerse(week: Partial<WeeklyScheduleItem>): string {
+  return (week.firstPrimaryVerse ?? week.memoryVerse ?? week.bibleVerse ?? '').trim();
+}
+
+function getSecondPrimaryTopic(week: Partial<WeeklyScheduleItem>): string {
+  return (week.secondPrimaryLessonTopic ?? week.lessonTopic ?? week.weekTheme ?? '').trim();
+}
+
+function getSecondPrimaryVerse(week: Partial<WeeklyScheduleItem>): string {
+  return (week.secondPrimaryVerse ?? week.memoryVerse ?? week.bibleVerse ?? '').trim();
+}
+
+function buildLegacyWeekTheme(firstTopic: string, secondTopic: string): string {
+  const first = firstTopic.trim();
+  const second = secondTopic.trim();
+  if (first && second && first !== second) {
+    return `${first} (أولى) · ${second} (ثانية)`;
+  }
+  return first || second || 'درس الأسبوع';
+}
+
+function buildLegacyBibleVerse(firstVerse: string, secondVerse: string): string {
+  const first = firstVerse.trim();
+  const second = secondVerse.trim();
+  if (first && second && first !== second) {
+    return `${first} | ${second}`;
+  }
+  return first || second || '';
+}
+
 export const MonthlyScheduleTab: React.FC = () => {
   const {
     schedules,
@@ -206,6 +240,10 @@ export const MonthlyScheduleTab: React.FC = () => {
       date: formatArabicDateLabel(defaultIso),
       weekTheme: 'درس جديد وموضوع روحي مبارك',
       bibleVerse: '«آية الأسبوع الذهبية للحفظ»',
+      firstPrimaryLessonTopic: '',
+      firstPrimaryVerse: '',
+      secondPrimaryLessonTopic: '',
+      secondPrimaryVerse: '',
       lessonTeacher: first || second ? `${first} (أولى) & ${second} (ثانية)` : '',
       lessonTeacherFirst: first,
       lessonTeacherFirstBackup: servants[2]?.name || '',
@@ -219,6 +257,16 @@ export const MonthlyScheduleTab: React.FC = () => {
   const [newWeekData, setNewWeekData] = useState<Omit<WeeklyScheduleItem, 'id'>>(buildInitialNewWeek);
 
   const activeSchedule = schedules.find((s) => s.id === selectedScheduleId) || schedules[0];
+
+  const openEditWeekModal = (week: WeeklyScheduleItem) => {
+    setEditingWeek({
+      ...week,
+      firstPrimaryLessonTopic: week.firstPrimaryLessonTopic ?? week.lessonTopic ?? week.weekTheme ?? '',
+      firstPrimaryVerse: week.firstPrimaryVerse ?? week.memoryVerse ?? week.bibleVerse ?? '',
+      secondPrimaryLessonTopic: week.secondPrimaryLessonTopic ?? week.lessonTopic ?? week.weekTheme ?? '',
+      secondPrimaryVerse: week.secondPrimaryVerse ?? week.memoryVerse ?? week.bibleVerse ?? '',
+    });
+  };
 
   const handleOpenAddWeekModal = () => {
     const nextIdx = activeSchedule?.weeks.length || 0;
@@ -238,6 +286,10 @@ export const MonthlyScheduleTab: React.FC = () => {
 
     const first = editingWeek.lessonTeacherFirst || '';
     const second = editingWeek.lessonTeacherSecond || '';
+    const firstTopic = (editingWeek.firstPrimaryLessonTopic ?? '').trim();
+    const firstVerse = (editingWeek.firstPrimaryVerse ?? '').trim();
+    const secondTopic = (editingWeek.secondPrimaryLessonTopic ?? '').trim();
+    const secondVerse = (editingWeek.secondPrimaryVerse ?? '').trim();
     const resolvedIso = editingWeek.isoDate || parseArabicDateToIso(editingWeek.date) || getUpcomingFridayIso(0);
     const combinedTeacher = [
       first ? `${first} (أولى)` : '',
@@ -250,6 +302,12 @@ export const MonthlyScheduleTab: React.FC = () => {
       ...editingWeek,
       isoDate: resolvedIso,
       date: formatArabicDateLabel(resolvedIso),
+      firstPrimaryLessonTopic: firstTopic,
+      firstPrimaryVerse: firstVerse,
+      secondPrimaryLessonTopic: secondTopic,
+      secondPrimaryVerse: secondVerse,
+      weekTheme: buildLegacyWeekTheme(firstTopic, secondTopic),
+      bibleVerse: buildLegacyBibleVerse(firstVerse, secondVerse),
       lessonTeacher: combinedTeacher,
     };
 
@@ -262,6 +320,10 @@ export const MonthlyScheduleTab: React.FC = () => {
 
     const first = newWeekData.lessonTeacherFirst || '';
     const second = newWeekData.lessonTeacherSecond || '';
+    const firstTopic = (newWeekData.firstPrimaryLessonTopic ?? '').trim();
+    const firstVerse = (newWeekData.firstPrimaryVerse ?? '').trim();
+    const secondTopic = (newWeekData.secondPrimaryLessonTopic ?? '').trim();
+    const secondVerse = (newWeekData.secondPrimaryVerse ?? '').trim();
     const resolvedIso = newWeekData.isoDate || getUpcomingFridayIso(0);
     const combinedTeacher = [
       first ? `${first} (أولى)` : '',
@@ -274,6 +336,12 @@ export const MonthlyScheduleTab: React.FC = () => {
       ...newWeekData,
       isoDate: resolvedIso,
       date: formatArabicDateLabel(resolvedIso),
+      firstPrimaryLessonTopic: firstTopic,
+      firstPrimaryVerse: firstVerse,
+      secondPrimaryLessonTopic: secondTopic,
+      secondPrimaryVerse: secondVerse,
+      weekTheme: buildLegacyWeekTheme(firstTopic, secondTopic),
+      bibleVerse: buildLegacyBibleVerse(firstVerse, secondVerse),
       lessonTeacher: combinedTeacher,
     };
 
@@ -569,6 +637,10 @@ export const MonthlyScheduleTab: React.FC = () => {
                     const enabledSegments = SCHEDULE_SEGMENT_DEFINITIONS.filter(
                       (def) => week.segments?.[def.key]?.enabled
                     );
+                    const firstTopic = getFirstPrimaryTopic(week);
+                    const firstVerse = getFirstPrimaryVerse(week);
+                    const secondTopic = getSecondPrimaryTopic(week);
+                    const secondVerse = getSecondPrimaryVerse(week);
 
                     return (
                       <div
@@ -589,7 +661,6 @@ export const MonthlyScheduleTab: React.FC = () => {
                                 </span>
                               )}
                             </div>
-                            <p className="text-xs font-bold text-[#7A1523]">{week.weekTheme}</p>
                           </div>
 
                           <div className="flex items-center gap-2 flex-wrap">
@@ -599,7 +670,7 @@ export const MonthlyScheduleTab: React.FC = () => {
                             {isHeadOrAssistant && (
                               <>
                                 <button
-                                  onClick={() => setEditingWeek(week)}
+                                  onClick={() => openEditWeekModal(week)}
                                   className="px-3 py-1.5 bg-[#FAF6EE] hover:bg-[#F4ECE0] text-[#7A1523] border border-[#EADBCE] rounded-lg text-xs font-bold transition-colors flex items-center gap-1.5 shrink-0"
                                 >
                                   <Edit3 className="w-3.5 h-3.5 text-[#A46714]" />
@@ -640,14 +711,8 @@ export const MonthlyScheduleTab: React.FC = () => {
                           </div>
                         </div>
 
-                        {/* Bible Verse Box */}
-                        <div className="p-3 bg-[#FAF6EE] rounded-xl border border-[#D4AF37]/40 text-xs">
-                          <span className="font-bold text-[#7A1523] block mb-0.5">آية الأسبوع للحفظ:</span>
-                          <p className="text-[#2C1813] font-bold leading-relaxed">{week.bibleVerse}</p>
-                        </div>
-
-                        {/* Joint Lesson & Opening Idea */}
-                        <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#FAF4EB] via-[#FAF6EE] to-[#FFFDF9] border border-[#D4AF37]/70 shadow-2xs space-y-2.5">
+                        {/* Joint Lesson & Opening Idea + Per-Grade Lesson Topic & Verse */}
+                        <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#FAF4EB] via-[#FAF6EE] to-[#FFFDF9] border border-[#D4AF37]/70 shadow-2xs space-y-3">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex items-center gap-2">
                               <div className="w-6 h-6 rounded-lg bg-[#7A1523] text-white flex items-center justify-center shrink-0">
@@ -655,45 +720,64 @@ export const MonthlyScheduleTab: React.FC = () => {
                               </div>
                               <div>
                                 <span className="font-black text-xs text-[#7A1523] block">
-                                  خادما الدرس والافتتاحية
+                                  الدروس والآيات وخادما الدرس
                                 </span>
                                 <span className="text-[10px] text-[#8C6B14] font-medium">
-                                  فكرة افتتاحية مشتركة ثم ينقسم المخدومين لإلقاء الدرس (انقر للتفاصيل والاحتياطي)
+                                  درس وآية مستقلة لكل مرحلة (انقر للتفاصيل والخادم الاحتياطي)
                                 </span>
                               </div>
                             </div>
 
                             <span className="px-2.5 py-0.5 rounded-full bg-[#FAF4EB] text-[#7A1523] border border-[#D4AF37] text-[10px] font-bold">
-                              واحد من أولى + واحد من ثانية
+                              أولى ابتدائي + تانية ابتدائي
                             </span>
                           </div>
 
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                            {/* 1st Grade Teacher Card */}
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                            {/* 1st Grade Lesson, Verse & Teacher Card */}
                             <div
                               onClick={() =>
                                 setSelectedTaskDetail({
                                   week,
                                   mode: 'lesson_first',
-                                  taskTitle: 'خادم درس أولى ابتدائي والافتتاحية المشتركة',
+                                  taskTitle: 'درس وآية أولى ابتدائي',
                                   icon: BookOpen,
                                   primaryName: week.lessonTeacherFirst || 'غير محدد',
                                   backupName: week.lessonTeacherFirstBackup || '',
                                 })
                               }
-                              className="bg-white p-3 rounded-xl border border-[#EADBCE] hover:border-[#7A1523] hover:shadow-xs transition-all cursor-pointer group flex flex-col justify-between text-right"
+                              className="bg-white p-3.5 rounded-xl border border-[#EADBCE] hover:border-[#7A1523] hover:shadow-xs transition-all cursor-pointer group flex flex-col justify-between gap-2.5 text-right"
                             >
-                              <div className="flex items-center justify-between">
-                                <div className="flex items-center gap-2">
-                                  <span className="w-2.5 h-2.5 rounded-full bg-[#7A1523]" />
-                                  <span className="text-[11px] font-bold text-[#755953]">خادم درس أولى (أساسي):</span>
+                              <div className="space-y-2">
+                                <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#F0E6D8]">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="w-2.5 h-2.5 rounded-full bg-[#7A1523] shrink-0" />
+                                    <span className="text-xs font-black text-[#7A1523]">أولى ابتدائي</span>
+                                  </div>
+                                  <span className="font-black text-[#2C1813] text-xs">
+                                    {week.lessonTeacherFirst || 'غير محدد'}
+                                  </span>
                                 </div>
-                                <span className="font-black text-[#2C1813] text-xs">
-                                  {week.lessonTeacherFirst || 'غير محدد'}
-                                </span>
+
+                                <div className="bg-[#FAF7F2] rounded-lg px-2.5 py-2 border border-[#F0E6D8] space-y-1">
+                                  <div>
+                                    <span className="text-[10px] font-bold text-[#7A1523] block">موضوع الدرس:</span>
+                                    <p className="text-xs font-bold text-[#2C1813] leading-snug">
+                                      {firstTopic || 'لم يُحدد موضوع الدرس بعد'}
+                                    </p>
+                                  </div>
+                                  {firstVerse && (
+                                    <div className="pt-1 border-t border-[#EAE0D5]/70">
+                                      <span className="text-[10px] font-bold text-[#8C6B14] block">آية الحفظ:</span>
+                                      <p className="text-[11px] font-semibold text-[#513B35] leading-relaxed">
+                                        {firstVerse}
+                                      </p>
+                                    </div>
+                                  )}
+                                </div>
                               </div>
 
-                              <div className="mt-2 pt-2 border-t border-[#F0E6D8] flex items-center justify-between text-[10px]">
+                              <div className="pt-2 border-t border-[#F0E6D8] flex items-center justify-between text-[10px]">
                                 <span className="text-[#8C6B14] font-medium flex items-center gap-1">
                                   <ShieldCheck className="w-3 h-3 text-[#A46714]" />
                                   الاحتياطي: <strong className="text-[#2C1813]">{week.lessonTeacherFirstBackup || 'غير محدد'}</strong>
@@ -704,31 +788,50 @@ export const MonthlyScheduleTab: React.FC = () => {
                               </div>
                             </div>
 
-                            {/* 2nd Grade Teacher Card */}
+                            {/* 2nd Grade Lesson, Verse & Teacher Card */}
                             <div
                               onClick={() =>
                                 setSelectedTaskDetail({
                                   week,
                                   mode: 'lesson_second',
-                                  taskTitle: 'خادم درس ثانية ابتدائي والافتتاحية المشتركة',
+                                  taskTitle: 'درس وآية تانية ابتدائي',
                                   icon: BookOpen,
                                   primaryName: week.lessonTeacherSecond || 'غير محدد',
                                   backupName: week.lessonTeacherSecondBackup || '',
                                 })
                               }
-                              className="bg-white p-3 rounded-xl border border-[#EADBCE] hover:border-[#7A1523] hover:shadow-xs transition-all cursor-pointer group flex flex-col justify-between text-right"
+                              className="bg-white p-3.5 rounded-xl border border-[#EADBCE] hover:border-[#A46714] hover:shadow-xs transition-all cursor-pointer group flex flex-col justify-between gap-2.5 text-right"
                             >
-                              <div className="flex items-center justify-between">
-                                <div className="flex items-center gap-2">
-                                  <span className="w-2.5 h-2.5 rounded-full bg-[#A46714]" />
-                                  <span className="text-[11px] font-bold text-[#755953]">خادم درس ثانية (أساسي):</span>
+                              <div className="space-y-2">
+                                <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#F0E6D8]">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="w-2.5 h-2.5 rounded-full bg-[#A46714] shrink-0" />
+                                    <span className="text-xs font-black text-[#A46714]">تانية ابتدائي</span>
+                                  </div>
+                                  <span className="font-black text-[#2C1813] text-xs">
+                                    {week.lessonTeacherSecond || 'غير محدد'}
+                                  </span>
                                 </div>
-                                <span className="font-black text-[#2C1813] text-xs">
-                                  {week.lessonTeacherSecond || 'غير محدد'}
-                                </span>
+
+                                <div className="bg-[#FAF7F2] rounded-lg px-2.5 py-2 border border-[#F0E6D8] space-y-1">
+                                  <div>
+                                    <span className="text-[10px] font-bold text-[#A46714] block">موضوع الدرس:</span>
+                                    <p className="text-xs font-bold text-[#2C1813] leading-snug">
+                                      {secondTopic || 'لم يُحدد موضوع الدرس بعد'}
+                                    </p>
+                                  </div>
+                                  {secondVerse && (
+                                    <div className="pt-1 border-t border-[#EAE0D5]/70">
+                                      <span className="text-[10px] font-bold text-[#8C6B14] block">آية الحفظ:</span>
+                                      <p className="text-[11px] font-semibold text-[#513B35] leading-relaxed">
+                                        {secondVerse}
+                                      </p>
+                                    </div>
+                                  )}
+                                </div>
                               </div>
 
-                              <div className="mt-2 pt-2 border-t border-[#F0E6D8] flex items-center justify-between text-[10px]">
+                              <div className="pt-2 border-t border-[#F0E6D8] flex items-center justify-between text-[10px]">
                                 <span className="text-[#8C6B14] font-medium flex items-center gap-1">
                                   <ShieldCheck className="w-3 h-3 text-[#A46714]" />
                                   الاحتياطي: <strong className="text-[#2C1813]">{week.lessonTeacherSecondBackup || 'غير محدد'}</strong>
@@ -849,10 +952,66 @@ export const MonthlyScheduleTab: React.FC = () => {
                   </div>
 
                   <div className="p-6 space-y-4 overflow-y-auto text-right">
-                    <div className="p-3 rounded-xl bg-[#FAF6EE] border border-[#D4AF37]/50 text-xs">
-                      <span className="font-bold text-[#7A1523] block mb-0.5">موضوع اليوم الروحي:</span>
-                      <p className="text-[#2C1813] font-medium">{selectedTaskDetail.week.weekTheme}</p>
-                    </div>
+                    {selectedTaskDetail.mode === 'lesson_first' ? (
+                      <div className="p-3 rounded-xl bg-[#FAF6EE] border border-[#D4AF37]/50 text-xs space-y-1.5">
+                        <div>
+                          <span className="font-bold text-[#7A1523] block mb-0.5">موضوع درس أولى ابتدائي:</span>
+                          <p className="text-[#2C1813] font-bold">
+                            {getFirstPrimaryTopic(selectedTaskDetail.week) || 'غير محدد'}
+                          </p>
+                        </div>
+                        {getFirstPrimaryVerse(selectedTaskDetail.week) && (
+                          <div className="pt-1.5 border-t border-[#D4AF37]/30">
+                            <span className="font-bold text-[#8C6B14] block mb-0.5">آية أولى ابتدائي للحفظ:</span>
+                            <p className="text-[#2C1813] font-medium">
+                              {getFirstPrimaryVerse(selectedTaskDetail.week)}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    ) : selectedTaskDetail.mode === 'lesson_second' ? (
+                      <div className="p-3 rounded-xl bg-[#FAF6EE] border border-[#D4AF37]/50 text-xs space-y-1.5">
+                        <div>
+                          <span className="font-bold text-[#A46714] block mb-0.5">موضوع درس تانية ابتدائي:</span>
+                          <p className="text-[#2C1813] font-bold">
+                            {getSecondPrimaryTopic(selectedTaskDetail.week) || 'غير محدد'}
+                          </p>
+                        </div>
+                        {getSecondPrimaryVerse(selectedTaskDetail.week) && (
+                          <div className="pt-1.5 border-t border-[#D4AF37]/30">
+                            <span className="font-bold text-[#8C6B14] block mb-0.5">آية تانية ابتدائي للحفظ:</span>
+                            <p className="text-[#2C1813] font-medium">
+                              {getSecondPrimaryVerse(selectedTaskDetail.week)}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                        <div className="p-3 rounded-xl bg-[#FAF6EE] border border-[#D4AF37]/50">
+                          <span className="font-bold text-[#7A1523] block mb-0.5">درس أولى ابتدائي:</span>
+                          <p className="text-[#2C1813] font-bold">
+                            {getFirstPrimaryTopic(selectedTaskDetail.week) || 'غير محدد'}
+                          </p>
+                          {getFirstPrimaryVerse(selectedTaskDetail.week) && (
+                            <p className="text-[11px] text-[#513B35] mt-1">
+                              {getFirstPrimaryVerse(selectedTaskDetail.week)}
+                            </p>
+                          )}
+                        </div>
+                        <div className="p-3 rounded-xl bg-[#FAF6EE] border border-[#D4AF37]/50">
+                          <span className="font-bold text-[#A46714] block mb-0.5">درس تانية ابتدائي:</span>
+                          <p className="text-[#2C1813] font-bold">
+                            {getSecondPrimaryTopic(selectedTaskDetail.week) || 'غير محدد'}
+                          </p>
+                          {getSecondPrimaryVerse(selectedTaskDetail.week) && (
+                            <p className="text-[11px] text-[#513B35] mt-1">
+                              {getSecondPrimaryVerse(selectedTaskDetail.week)}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    )}
 
                     {/* Primary Servant Card */}
                     <div className="p-4 rounded-2xl bg-white border-2 border-[#7A1523]/30 shadow-xs space-y-3">
@@ -983,7 +1142,7 @@ export const MonthlyScheduleTab: React.FC = () => {
                         onClick={() => {
                           const weekToEdit = selectedTaskDetail.week;
                           setSelectedTaskDetail(null);
-                          setEditingWeek(weekToEdit);
+                          openEditWeekModal(weekToEdit);
                         }}
                         className="text-xs text-[#7A1523] font-bold hover:underline flex items-center gap-1"
                       >
@@ -1029,75 +1188,78 @@ export const MonthlyScheduleTab: React.FC = () => {
                 </div>
 
                 <form onSubmit={handleSaveWeekEdit} className="p-6 space-y-4 overflow-y-auto text-right">
-                  {/* Date & Theme */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-bold text-[#2C1813] mb-1">
-                        تاريخ اليوم بالتقويم (يُحذف تلقائياً بعد انتهائه):
-                      </label>
-                      <input
-                        type="date"
-                        required
-                        value={editingWeek.isoDate || parseArabicDateToIso(editingWeek.date) || ''}
-                        onChange={(e) =>
-                          setEditingWeek({
-                            ...editingWeek,
-                            isoDate: e.target.value,
-                            date: formatArabicDateLabel(e.target.value),
-                          })
-                        }
-                        className="w-full px-3 py-1.5 text-xs border border-[#EAE0D5] rounded-xl bg-[#FAF7F2] text-[#2C1813] font-mono focus:outline-hidden focus:ring-2 focus:ring-[#7A1523]"
-                      />
-                      {editingWeek.isoDate && (
-                        <span className="text-[10px] text-[#7A1523] font-bold block mt-1">
-                          التسمية الظاهرة: {formatArabicDateLabel(editingWeek.isoDate)}
-                        </span>
-                      )}
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-bold text-[#2C1813] mb-1">
-                        موضوع الدرس واليوم الروحي:
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        value={editingWeek.weekTheme}
-                        onChange={(e) => setEditingWeek({ ...editingWeek, weekTheme: e.target.value })}
-                        className="w-full px-3 py-1.5 text-xs border border-[#EAE0D5] rounded-xl bg-[#FAF7F2] text-[#2C1813] focus:outline-hidden focus:ring-2 focus:ring-[#7A1523]"
-                      />
-                    </div>
-                  </div>
-
+                  {/* Date Picker */}
                   <div>
                     <label className="block text-xs font-bold text-[#2C1813] mb-1">
-                      آية الأسبوع للحفظ:
+                      تاريخ اليوم بالتقويم (يُحذف تلقائياً بعد انتهائه):
                     </label>
                     <input
-                      type="text"
-                      value={editingWeek.bibleVerse}
-                      onChange={(e) => setEditingWeek({ ...editingWeek, bibleVerse: e.target.value })}
-                      className="w-full px-3 py-1.5 text-xs border border-[#EAE0D5] rounded-xl bg-[#FAF7F2] text-[#2C1813] focus:outline-hidden focus:ring-2 focus:ring-[#7A1523]"
+                      type="date"
+                      required
+                      value={editingWeek.isoDate || parseArabicDateToIso(editingWeek.date) || ''}
+                      onChange={(e) =>
+                        setEditingWeek({
+                          ...editingWeek,
+                          isoDate: e.target.value,
+                          date: formatArabicDateLabel(e.target.value),
+                        })
+                      }
+                      className="w-full px-3 py-1.5 text-xs border border-[#EAE0D5] rounded-xl bg-[#FAF7F2] text-[#2C1813] font-mono focus:outline-hidden focus:ring-2 focus:ring-[#7A1523]"
                     />
+                    {editingWeek.isoDate && (
+                      <span className="text-[10px] text-[#7A1523] font-bold block mt-1">
+                        التسمية الظاهرة: {formatArabicDateLabel(editingWeek.isoDate)}
+                      </span>
+                    )}
                   </div>
 
-                  {/* Lesson Teachers Section */}
+                  {/* Per-Grade Lesson Topic, Verse & Teachers Section */}
                   <div className="p-3.5 rounded-2xl bg-[#FAF6EE] border border-[#D4AF37]/50 space-y-3">
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between flex-wrap gap-2">
                       <label className="block text-xs font-black text-[#7A1523] flex items-center gap-1.5">
                         <BookOpen className="w-3.5 h-3.5 text-[#A46714]" />
-                        توزيع خادمي الدرس والافتتاحية:
+                        موضوع الدرس والآية وخدام الدرس لكل مرحلة:
                       </label>
                       <span className="text-[10px] text-[#8C6B14] font-semibold bg-white px-2 py-0.5 rounded-full border border-[#D4AF37]/40">
-                        واحد من أولى + واحد من ثانية مع بديل
+                        أولى ابتدائي مستقلة عن تانية ابتدائي
                       </span>
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-                      <div className="p-3 bg-white rounded-xl border border-[#EADBCE] space-y-2">
-                        <span className="text-xs font-black text-[#7A1523] block pb-1 border-b border-[#F0E6D8]">
-                          درس أولى ابتدائي:
+                      {/* First Primary */}
+                      <div className="p-3.5 bg-white rounded-xl border border-[#EADBCE] space-y-2.5">
+                        <span className="text-xs font-black text-[#7A1523] block pb-1.5 border-b border-[#F0E6D8]">
+                          أولى ابتدائي (الدرس والآية والخدام):
                         </span>
+                        <div>
+                          <label className="block text-[11px] font-bold text-[#2C1813] mb-1">
+                            موضوع درس أولى ابتدائي:
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            value={editingWeek.firstPrimaryLessonTopic ?? ''}
+                            onChange={(e) =>
+                              setEditingWeek({ ...editingWeek, firstPrimaryLessonTopic: e.target.value })
+                            }
+                            placeholder="اكتب عنوان درس أولى ابتدائي..."
+                            className="w-full px-3 py-1.5 text-xs border border-[#EAE0D5] rounded-xl bg-[#FAF7F2] text-[#2C1813] focus:outline-hidden focus:ring-2 focus:ring-[#7A1523]"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold text-[#2C1813] mb-1">
+                            آية أولى ابتدائي للحفظ:
+                          </label>
+                          <input
+                            type="text"
+                            value={editingWeek.firstPrimaryVerse ?? ''}
+                            onChange={(e) =>
+                              setEditingWeek({ ...editingWeek, firstPrimaryVerse: e.target.value })
+                            }
+                            placeholder="اكتب آية الحفظ لأولى ابتدائي..."
+                            className="w-full px-3 py-1.5 text-xs border border-[#EAE0D5] rounded-xl bg-[#FAF7F2] text-[#2C1813] focus:outline-hidden focus:ring-2 focus:ring-[#7A1523]"
+                          />
+                        </div>
                         <ServantSelectField
                           label="الخادم الأساسي (أولى):"
                           value={editingWeek.lessonTeacherFirst || ''}
@@ -1113,10 +1275,40 @@ export const MonthlyScheduleTab: React.FC = () => {
                         />
                       </div>
 
-                      <div className="p-3 bg-white rounded-xl border border-[#EADBCE] space-y-2">
-                        <span className="text-xs font-black text-[#A46714] block pb-1 border-b border-[#F0E6D8]">
-                          درس ثانية ابتدائي:
+                      {/* Second Primary */}
+                      <div className="p-3.5 bg-white rounded-xl border border-[#EADBCE] space-y-2.5">
+                        <span className="text-xs font-black text-[#A46714] block pb-1.5 border-b border-[#F0E6D8]">
+                          تانية ابتدائي (الدرس والآية والخدام):
                         </span>
+                        <div>
+                          <label className="block text-[11px] font-bold text-[#2C1813] mb-1">
+                            موضوع درس تانية ابتدائي:
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            value={editingWeek.secondPrimaryLessonTopic ?? ''}
+                            onChange={(e) =>
+                              setEditingWeek({ ...editingWeek, secondPrimaryLessonTopic: e.target.value })
+                            }
+                            placeholder="اكتب عنوان درس تانية ابتدائي..."
+                            className="w-full px-3 py-1.5 text-xs border border-[#EAE0D5] rounded-xl bg-[#FAF7F2] text-[#2C1813] focus:outline-hidden focus:ring-2 focus:ring-[#7A1523]"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold text-[#2C1813] mb-1">
+                            آية تانية ابتدائي للحفظ:
+                          </label>
+                          <input
+                            type="text"
+                            value={editingWeek.secondPrimaryVerse ?? ''}
+                            onChange={(e) =>
+                              setEditingWeek({ ...editingWeek, secondPrimaryVerse: e.target.value })
+                            }
+                            placeholder="اكتب آية الحفظ لتانية ابتدائي..."
+                            className="w-full px-3 py-1.5 text-xs border border-[#EAE0D5] rounded-xl bg-[#FAF7F2] text-[#2C1813] focus:outline-hidden focus:ring-2 focus:ring-[#7A1523]"
+                          />
+                        </div>
                         <ServantSelectField
                           label="الخادم الأساسي (ثانية):"
                           value={editingWeek.lessonTeacherSecond || ''}
@@ -1270,76 +1462,78 @@ export const MonthlyScheduleTab: React.FC = () => {
                 </div>
 
                 <form onSubmit={handleAddNewWeek} className="p-6 space-y-4 overflow-y-auto text-right">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-bold text-[#2C1813] mb-1">
-                        تاريخ اليوم بالتقويم (يُحذف تلقائياً بعد انتهائه):
-                      </label>
-                      <input
-                        type="date"
-                        required
-                        min={getTodayLocalIsoDate()}
-                        value={newWeekData.isoDate}
-                        onChange={(e) =>
-                          setNewWeekData({
-                            ...newWeekData,
-                            isoDate: e.target.value,
-                            date: formatArabicDateLabel(e.target.value),
-                          })
-                        }
-                        className="w-full px-3 py-1.5 text-xs border border-[#EAE0D5] rounded-xl bg-[#FAF7F2] text-[#2C1813] font-mono focus:outline-hidden focus:ring-2 focus:ring-[#7A1523]"
-                      />
-                      {newWeekData.isoDate && (
-                        <span className="text-[10px] text-[#7A1523] font-bold block mt-1">
-                          التسمية الظاهرة: {formatArabicDateLabel(newWeekData.isoDate)}
-                        </span>
-                      )}
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-bold text-[#2C1813] mb-1">
-                        موضوع الدرس واليوم الروحي:
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        value={newWeekData.weekTheme}
-                        onChange={(e) => setNewWeekData({ ...newWeekData, weekTheme: e.target.value })}
-                        className="w-full px-3 py-1.5 text-xs border border-[#EAE0D5] rounded-xl bg-[#FAF7F2] text-[#2C1813] focus:outline-hidden focus:ring-2 focus:ring-[#7A1523]"
-                      />
-                    </div>
-                  </div>
-
                   <div>
                     <label className="block text-xs font-bold text-[#2C1813] mb-1">
-                      آية الأسبوع للحفظ:
+                      تاريخ اليوم بالتقويم (يُحذف تلقائياً بعد انتهائه):
                     </label>
                     <input
-                      type="text"
+                      type="date"
                       required
-                      value={newWeekData.bibleVerse}
-                      onChange={(e) => setNewWeekData({ ...newWeekData, bibleVerse: e.target.value })}
-                      className="w-full px-3 py-1.5 text-xs border border-[#EAE0D5] rounded-xl bg-[#FAF7F2] text-[#2C1813] focus:outline-hidden focus:ring-2 focus:ring-[#7A1523]"
+                      min={getTodayLocalIsoDate()}
+                      value={newWeekData.isoDate}
+                      onChange={(e) =>
+                        setNewWeekData({
+                          ...newWeekData,
+                          isoDate: e.target.value,
+                          date: formatArabicDateLabel(e.target.value),
+                        })
+                      }
+                      className="w-full px-3 py-1.5 text-xs border border-[#EAE0D5] rounded-xl bg-[#FAF7F2] text-[#2C1813] font-mono focus:outline-hidden focus:ring-2 focus:ring-[#7A1523]"
                     />
+                    {newWeekData.isoDate && (
+                      <span className="text-[10px] text-[#7A1523] font-bold block mt-1">
+                        التسمية الظاهرة: {formatArabicDateLabel(newWeekData.isoDate)}
+                      </span>
+                    )}
                   </div>
 
-                  {/* Joint Lesson Teachers */}
+                  {/* Per-Grade Lesson Topic, Verse & Teachers */}
                   <div className="p-3.5 rounded-2xl bg-[#FAF6EE] border border-[#D4AF37]/50 space-y-3">
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between flex-wrap gap-2">
                       <label className="block text-xs font-black text-[#7A1523] flex items-center gap-1.5">
                         <BookOpen className="w-3.5 h-3.5 text-[#A46714]" />
-                        توزيع خادمي الدرس والافتتاحية:
+                        موضوع الدرس والآية وخدام الدرس لكل مرحلة:
                       </label>
                       <span className="text-[10px] text-[#8C6B14] font-semibold bg-white px-2 py-0.5 rounded-full border border-[#D4AF37]/40">
-                        واحد من أولى + واحد من ثانية مع بديل
+                        أولى ابتدائي مستقلة عن تانية ابتدائي
                       </span>
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-                      <div className="p-3 bg-white rounded-xl border border-[#EADBCE] space-y-2">
-                        <span className="text-xs font-black text-[#7A1523] block pb-1 border-b border-[#F0E6D8]">
-                          درس أولى ابتدائي:
+                      {/* First Primary */}
+                      <div className="p-3.5 bg-white rounded-xl border border-[#EADBCE] space-y-2.5">
+                        <span className="text-xs font-black text-[#7A1523] block pb-1.5 border-b border-[#F0E6D8]">
+                          أولى ابتدائي (الدرس والآية والخدام):
                         </span>
+                        <div>
+                          <label className="block text-[11px] font-bold text-[#2C1813] mb-1">
+                            موضوع درس أولى ابتدائي:
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            value={newWeekData.firstPrimaryLessonTopic ?? ''}
+                            onChange={(e) =>
+                              setNewWeekData({ ...newWeekData, firstPrimaryLessonTopic: e.target.value })
+                            }
+                            placeholder="اكتب عنوان درس أولى ابتدائي..."
+                            className="w-full px-3 py-1.5 text-xs border border-[#EAE0D5] rounded-xl bg-[#FAF7F2] text-[#2C1813] focus:outline-hidden focus:ring-2 focus:ring-[#7A1523]"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold text-[#2C1813] mb-1">
+                            آية أولى ابتدائي للحفظ:
+                          </label>
+                          <input
+                            type="text"
+                            value={newWeekData.firstPrimaryVerse ?? ''}
+                            onChange={(e) =>
+                              setNewWeekData({ ...newWeekData, firstPrimaryVerse: e.target.value })
+                            }
+                            placeholder="اكتب آية الحفظ لأولى ابتدائي..."
+                            className="w-full px-3 py-1.5 text-xs border border-[#EAE0D5] rounded-xl bg-[#FAF7F2] text-[#2C1813] focus:outline-hidden focus:ring-2 focus:ring-[#7A1523]"
+                          />
+                        </div>
                         <ServantSelectField
                           label="الخادم الأساسي (أولى):"
                           value={newWeekData.lessonTeacherFirst || ''}
@@ -1355,10 +1549,40 @@ export const MonthlyScheduleTab: React.FC = () => {
                         />
                       </div>
 
-                      <div className="p-3 bg-white rounded-xl border border-[#EADBCE] space-y-2">
-                        <span className="text-xs font-black text-[#A46714] block pb-1 border-b border-[#F0E6D8]">
-                          درس ثانية ابتدائي:
+                      {/* Second Primary */}
+                      <div className="p-3.5 bg-white rounded-xl border border-[#EADBCE] space-y-2.5">
+                        <span className="text-xs font-black text-[#A46714] block pb-1.5 border-b border-[#F0E6D8]">
+                          تانية ابتدائي (الدرس والآية والخدام):
                         </span>
+                        <div>
+                          <label className="block text-[11px] font-bold text-[#2C1813] mb-1">
+                            موضوع درس تانية ابتدائي:
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            value={newWeekData.secondPrimaryLessonTopic ?? ''}
+                            onChange={(e) =>
+                              setNewWeekData({ ...newWeekData, secondPrimaryLessonTopic: e.target.value })
+                            }
+                            placeholder="اكتب عنوان درس تانية ابتدائي..."
+                            className="w-full px-3 py-1.5 text-xs border border-[#EAE0D5] rounded-xl bg-[#FAF7F2] text-[#2C1813] focus:outline-hidden focus:ring-2 focus:ring-[#7A1523]"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-bold text-[#2C1813] mb-1">
+                            آية تانية ابتدائي للحفظ:
+                          </label>
+                          <input
+                            type="text"
+                            value={newWeekData.secondPrimaryVerse ?? ''}
+                            onChange={(e) =>
+                              setNewWeekData({ ...newWeekData, secondPrimaryVerse: e.target.value })
+                            }
+                            placeholder="اكتب آية الحفظ لتانية ابتدائي..."
+                            className="w-full px-3 py-1.5 text-xs border border-[#EAE0D5] rounded-xl bg-[#FAF7F2] text-[#2C1813] focus:outline-hidden focus:ring-2 focus:ring-[#7A1523]"
+                          />
+                        </div>
                         <ServantSelectField
                           label="الخادم الأساسي (ثانية):"
                           value={newWeekData.lessonTeacherSecond || ''}

@@ -26,6 +26,7 @@ import {
 import { auth, ensureFirebaseSession, googleProvider } from '../firebase';
 import {
   COLLECTIONS,
+  fromFirestoreSchedule,
   isValidPasswordHash,
   toFirestoreAccount,
   toFirestoreAnnouncement,
@@ -108,7 +109,7 @@ function projectCloudSnapshotForAccount(
       ),
       changeRequests: cloud.changeRequests.filter((r) => r.studentId === account.id),
       servantLogs: [] as ServantChangeLog[],
-      schedules: [] as MonthlySchedule[],
+      schedules: cloud.schedules,
       visitationSchedules: [] as MonthlyVisitationSchedule[],
     };
   }
@@ -415,7 +416,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setAnnouncements(Array.isArray(projected.announcements) ? projected.announcements : []);
       setChangeRequests(Array.isArray(projected.changeRequests) ? projected.changeRequests : []);
       setServantLogs(Array.isArray(projected.servantLogs) ? projected.servantLogs : []);
-      setSchedules(pruneExpiredMonthlySchedules(projected.schedules || []).schedules);
+      setSchedules(
+        pruneExpiredMonthlySchedules((projected.schedules || []).map(fromFirestoreSchedule)).schedules
+      );
       setVisitationSchedules(
         Array.isArray(projected.visitationSchedules) ? projected.visitationSchedules : []
       );
@@ -955,7 +958,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           subscribeCollection<MonthlySchedule>(
             COLLECTIONS.SCHEDULES,
             (items, maxMs) => {
-              const { schedules: pruned } = pruneExpiredMonthlySchedules(items);
+              const normalized = items.map(fromFirestoreSchedule);
+              const { schedules: pruned } = pruneExpiredMonthlySchedules(normalized);
               handleCollectionSnapshot(COLLECTIONS.SCHEDULES, { schedules: pruned }, maxMs);
             },
             () => {

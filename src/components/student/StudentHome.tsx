@@ -6,8 +6,21 @@ import { getAttendanceStatusLabel, getSessionLabel } from '../../utils/attendanc
 import { Award, BookOpen, Star, Sparkles, CheckCircle2, Megaphone, Phone, MessageCircle } from 'lucide-react';
 
 export const StudentHome: React.FC = () => {
-  const { currentUser, announcements, setActiveTab, servants } = useApp();
+  const { currentUser, announcements, setActiveTab, servants, schedules } = useApp();
   const student = currentUser as Student;
+
+  const nextWeek = schedules.flatMap((sch) => sch.weeks || [])[0];
+  const isFirstPrimary = student.grade === 'first_primary';
+  const weeklyLessonTopic = nextWeek
+    ? (isFirstPrimary
+        ? nextWeek.firstPrimaryLessonTopic?.trim() || nextWeek.weekTheme?.trim()
+        : nextWeek.secondPrimaryLessonTopic?.trim() || nextWeek.weekTheme?.trim()) || ''
+    : '';
+  const weeklyVerse = nextWeek
+    ? (isFirstPrimary
+        ? nextWeek.firstPrimaryVerse?.trim() || nextWeek.bibleVerse?.trim()
+        : nextWeek.secondPrimaryVerse?.trim() || nextWeek.bibleVerse?.trim()) || ''
+    : '';
 
   // Filter announcements for students (all or students_only)
   const studentAnnouncements = announcements.filter(
@@ -241,13 +254,34 @@ export const StudentHome: React.FC = () => {
         <div className="space-y-6">
           {/* Golden Verse Card */}
           <div className="bg-gradient-to-br from-[#FAF6EE] to-[#FDFBF7] border border-[#D4AF37]/50 rounded-2xl p-5 space-y-3 shadow-xs">
-            <div className="flex items-center gap-2 text-[#7A1523] font-bold text-sm">
-              <BookOpen className="w-4 h-4 text-[#A46714]" />
-              <span>آية الأسبوع للتسميع 🌟</span>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-[#7A1523] font-bold text-sm">
+                <BookOpen className="w-4 h-4 text-[#A46714]" />
+                <span>آية الأسبوع للتسميع 🌟</span>
+              </div>
+              {nextWeek?.date && (
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white text-[#8C6B14] border border-[#D4AF37]/40">
+                  {nextWeek.date}
+                </span>
+              )}
             </div>
+            {weeklyLessonTopic && (
+              <div className="bg-[#FAF4EB] px-3 py-2 rounded-xl border border-[#EADCCE] text-xs">
+                <span className="font-bold text-[#7A1523] ml-1">
+                  درس {isFirstPrimary ? 'أولى ابتدائي' : 'تانية ابتدائي'}:
+                </span>
+                <span className="font-bold text-[#2C1813]">{weeklyLessonTopic}</span>
+              </div>
+            )}
             <p className="text-sm font-bold text-[#2C1813] leading-relaxed bg-white/90 p-3 rounded-xl border border-[#EAE0D5]">
-              «دَعُوا الأَوْلاَدَ يَأْتُونَ إِلَيَّ وَلاَ تَمْنَعُوهُمْ، لأَنَّ لِمِثْلِ هؤُلاَءِ مَلَكُوتَ اللهِ»
-              <span className="block text-xs font-normal text-[#8C6B14] mt-1">(إنجيل مرقس 10: 14)</span>
+              {weeklyVerse ? (
+                weeklyVerse
+              ) : (
+                <>
+                  «دَعُوا الأَوْلاَدَ يَأْتُونَ إِلَيَّ وَلاَ تَمْنَعُوهُمْ، لأَنَّ لِمِثْلِ هؤُلاَءِ مَلَكُوتَ اللهِ»
+                  <span className="block text-xs font-normal text-[#8C6B14] mt-1">(إنجيل مرقس 10: 14)</span>
+                </>
+              )}
             </p>
             <div className="text-[11px] text-[#7A1523] flex items-center justify-between font-bold">
               <span>التقييم والتشجيع:</span>

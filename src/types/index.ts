@@ -142,8 +142,14 @@ export interface WeeklyScheduleItem {
   weekNumber: number;
   isoDate: string;        // "2026-11-20" - تاريخ التقويم الفعلي للحذف التلقائي بعد انتهائه
   date: string;           // مثل "الجمعة 20 نوفمبر 2026"
-  weekTheme: string;      // عنوان اليوم الروحي / الدرس
-  bibleVerse: string;     // آية الأسبوع
+  weekTheme: string;      // عنوان اليوم الروحي / الدرس (للتوافق مع الجداول السابقة)
+  bibleVerse: string;     // آية الأسبوع (للتوافق مع الجداول السابقة)
+  lessonTopic?: string;   // حقل مرجعي اختياري للتوافق
+  memoryVerse?: string;   // حقل مرجعي اختياري للتوافق
+  firstPrimaryLessonTopic?: string;   // موضوع درس أولى ابتدائي
+  firstPrimaryVerse?: string;         // آية أولى ابتدائي للحفظ
+  secondPrimaryLessonTopic?: string;  // موضوع درس تانية ابتدائي
+  secondPrimaryVerse?: string;        // آية تانية ابتدائي للحفظ
   lessonTeacher: string;  // خادم الدرس (الملخص المشترك)
   lessonTeacherFirst?: string;        // خادم الدرس من أولى (أساسي)
   lessonTeacherFirstBackup?: string;  // خادم درس أولى (احتياطي)
