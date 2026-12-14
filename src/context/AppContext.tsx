@@ -17,6 +17,7 @@ import {
   AttendanceSessionType,
   GradeLevel,
   Gender,
+  PointPreset,
 } from '../types';
 import {
   calculateAttendanceRate,
@@ -31,6 +32,7 @@ import {
   toFirestoreAccount,
   toFirestoreAnnouncement,
   toFirestoreChangeRequest,
+  toFirestorePointPreset,
   toFirestoreSchedule,
   toFirestoreServant,
   toFirestoreServantLog,
@@ -65,6 +67,44 @@ import {
 } from '../services/apiClient';
 
 const CLOUD_SESSION_STORAGE_KEY = 'el_kedma_cloud_session_id';
+const CUSTOM_POINT_PRESETS_KEY = 'ss_custom_point_presets_v1';
+
+function readCachedPointPresets(): PointPreset[] {
+  try {
+    const raw = localStorage.getItem(CUSTOM_POINT_PRESETS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (p) =>
+          p &&
+          typeof p.id === 'string' &&
+          !p.id.startsWith('preset-def-') &&
+          typeof p.label === 'string' &&
+          p.label.trim()
+      )
+      .map((p) => ({
+        id: String(p.id),
+        label: String(p.label).trim(),
+        points: Math.min(1000, Math.max(1, Math.round(Number(p.points) || 10))),
+        type: p.type === 'penalty' ? ('penalty' as const) : ('bonus' as const),
+        createdBy: typeof p.createdBy === 'string' ? p.createdBy : '',
+        createdAt: typeof p.createdAt === 'string' ? p.createdAt : undefined,
+        updatedAt: typeof p.updatedAt === 'string' ? p.updatedAt : undefined,
+      }));
+  } catch {
+    return [];
+  }
+}
+
+function writeCachedPointPresets(presets: PointPreset[]) {
+  try {
+    localStorage.setItem(CUSTOM_POINT_PRESETS_KEY, JSON.stringify(presets));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 interface CloudSnapshotState {
   students: Student[];
@@ -230,6 +270,14 @@ interface AppContextType {
   resetAllStudentsPoints: (confirmationWord: string) => { success: boolean; error?: string };
   updateStudent: (student: Student, newUsername?: string) => Promise<{ success: boolean; error?: string }>;
   addStudentPoints: (studentId: string, points: number, reason: string) => void;
+  pointPresets: PointPreset[];
+  addPointPreset: (preset: {
+    id?: string;
+    label: string;
+    points: number;
+    type: 'bonus' | 'penalty';
+  }) => { preset: PointPreset; created: boolean };
+  deletePointPreset: (presetId: string) => void;
   updateAttendance: (
     date: string,
     recordMap: Record<string, 'present' | 'absent'>,
@@ -371,6 +419,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [servantLogs, setServantLogs] = useState<ServantChangeLog[]>([]);
   const [schedules, setSchedules] = useState<MonthlySchedule[]>([]);
   const [visitationSchedules, setVisitationSchedules] = useState<MonthlyVisitationSchedule[]>([]);
+  const [customPointPresets, setCustomPointPresets] = useState<PointPreset[]>(() =>
+    readCachedPointPresets()
+  );
   const [isBirthdayModalOpen, setIsBirthdayModalOpen] = useState(false);
 
   const [currentUserType, setCurrentUserType] = useState<'student' | 'servant'>('student');
@@ -394,6 +445,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     maxUpdatedMs: 0,
     hasHydratedAny: false,
   });
+  const localOnlyPresetMapRef = useRef<Map<string, PointPreset>>(new Map());
 
   const markLocalMutation = useCallback(() => {
     lastLocalMutationAtRef.current = Date.now();
@@ -1007,6 +1059,44 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             },
             () => {
               markCollectionLoaded(COLLECTIONS.SERVANT_LOGS);
+            }
+          ),
+          subscribeCollection<PointPreset>(
+            COLLECTIONS.POINT_PRESETS,
+            (items) => {
+              const cloudNormalized: PointPreset[] = items
+                .filter((p) => p && typeof p.label === 'string' && p.label.trim().length > 0)
+                .map((p) => ({
+                  id: p.id,
+                  label: p.label.trim(),
+                  points: Math.min(1000, Math.max(1, Math.round(Number(p.points) || 10))),
+                  type: p.type === 'penalty' ? ('penalty' as const) : ('bonus' as const),
+                  createdBy: typeof p.createdBy === 'string' ? p.createdBy : '',
+                  createdAt: p.createdAt,
+                  updatedAt: p.updatedAt,
+                }));
+
+              const cloudIds = new Set(cloudNormalized.map((p) => p.id));
+              const merged = [...cloudNormalized];
+              localOnlyPresetMapRef.current.forEach((localPreset, id) => {
+                if (!cloudIds.has(id)) {
+                  merged.push(localPreset);
+                } else {
+                  localOnlyPresetMapRef.current.delete(id);
+                }
+              });
+
+              merged.sort((a, b) => {
+                const aTime = a.createdAt ? Date.parse(a.createdAt) : 0;
+                const bTime = b.createdAt ? Date.parse(b.createdAt) : 0;
+                return aTime - bTime;
+              });
+
+              setCustomPointPresets(merged);
+              writeCachedPointPresets(merged);
+            },
+            () => {
+              // Keep localStorage presets seamlessly if cloud collection rules/network fail
             }
           ),
         ];
@@ -1905,6 +1995,85 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       .then((res) => applyServerState(res.state))
       .catch(() => void refreshFromServer());
   };
+
+  const pointPresets: PointPreset[] = customPointPresets;
+
+  const addPointPreset = useCallback(
+    (input: {
+      id?: string;
+      label: string;
+      points: number;
+      type: 'bonus' | 'penalty';
+    }): { preset: PointPreset; created: boolean } => {
+      const cleanLabel = input.label.trim().replace(/\s+/g, ' ').slice(0, 120);
+      const cleanPoints = Math.min(1000, Math.max(1, Math.round(Number(input.points) || 10)));
+      const cleanType: 'bonus' | 'penalty' = input.type === 'penalty' ? 'penalty' : 'bonus';
+
+      const existingMatch = customPointPresets.find(
+        (p) =>
+          p.type === cleanType &&
+          p.points === cleanPoints &&
+          p.label.trim().replace(/\s+/g, ' ') === cleanLabel
+      );
+      if (existingMatch) {
+        return { preset: existingMatch, created: false };
+      }
+
+      const nowIso = new Date().toISOString();
+      const newId =
+        input.id && /^[a-zA-Z0-9_\-]+$/.test(input.id) ? input.id : `preset-${Date.now()}`;
+      const newPreset: PointPreset = {
+        id: newId,
+        label: cleanLabel || 'مكافأة نقاط',
+        points: cleanPoints,
+        type: cleanType,
+        createdBy: currentUser.name || 'خادم بالأسرة',
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+
+      localOnlyPresetMapRef.current.set(newPreset.id, newPreset);
+      setCustomPointPresets((prev) => {
+        if (prev.some((p) => p.id === newPreset.id)) return prev;
+        const next = [...prev, newPreset];
+        writeCachedPointPresets(next);
+        return next;
+      });
+
+      if (isCloudReady() && auth.currentUser?.uid) {
+        const uid = auth.currentUser.uid;
+        upsertCloudDoc(
+          COLLECTIONS.POINT_PRESETS,
+          newPreset.id,
+          toFirestorePointPreset(newPreset, uid)
+        )
+          .then(() => {
+            localOnlyPresetMapRef.current.delete(newPreset.id);
+          })
+          .catch((err) => {
+            console.warn('Could not sync point preset to cloud (kept locally):', err);
+          });
+      }
+
+      return { preset: newPreset, created: true };
+    },
+    [customPointPresets, currentUser.name]
+  );
+
+  const deletePointPreset = useCallback((presetId: string) => {
+    localOnlyPresetMapRef.current.delete(presetId);
+    setCustomPointPresets((prev) => {
+      const next = prev.filter((p) => p.id !== presetId);
+      writeCachedPointPresets(next);
+      return next;
+    });
+
+    if (isCloudReady()) {
+      deleteCloudDoc(COLLECTIONS.POINT_PRESETS, presetId).catch((err) => {
+        console.warn('Could not delete point preset from cloud:', err);
+      });
+    }
+  }, []);
 
   const updateAttendance = async (
     date: string,
@@ -3477,6 +3646,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         resetAllStudentsPoints,
         updateStudent,
         addStudentPoints,
+        pointPresets,
+        addPointPreset,
+        deletePointPreset,
         updateAttendance,
         updateSingleStudentAttendance,
         removeSingleStudentAttendance,

@@ -3,6 +3,7 @@ import {
   DataChangeRequest,
   MonthlySchedule,
   MonthlyVisitationSchedule,
+  PointPreset,
   SCHEDULE_SEGMENT_DEFINITIONS,
   ScheduleSegmentAssignment,
   ScheduleSegmentKey,
@@ -25,6 +26,7 @@ export const COLLECTIONS = {
   ANNOUNCEMENTS: 'announcements',
   CHANGE_REQUESTS: 'changeRequests',
   SERVANT_LOGS: 'servantLogs',
+  POINT_PRESETS: 'pointPresets',
 } as const;
 
 const ID_REGEX = /^[a-zA-Z0-9_\-]+$/;
@@ -315,5 +317,16 @@ export function toFirestoreServantLog(log: ServantChangeLog, ownerUid: string) {
     newValue: clampStr(log.newValue, 300, ''),
     timestamp: clampStr(log.timestamp, 40, ''),
     isReadByHead: Boolean(log.isReadByHead),
+  };
+}
+
+export function toFirestorePointPreset(preset: PointPreset, ownerUid: string) {
+  return {
+    id: sanitizeId(preset.id, 'preset'),
+    ownerUid: sanitizeId(ownerUid, 'uid'),
+    label: clampStr(preset.label, 120, 'مكافأة نقاط'),
+    points: Math.min(1000, Math.max(1, Math.round(Number(preset.points) || 10))),
+    type: preset.type === 'penalty' ? 'penalty' : 'bonus',
+    createdBy: clampStr(preset.createdBy || '', 120, ''),
   };
 }

@@ -149,7 +149,7 @@ export const Header: React.FC = () => {
             {/* Birthday Center Icon Trigger (connected next to the bell) */}
             <button
               onClick={() => setIsBirthdayModalOpen(true)}
-              className="relative p-1.5 sm:p-2 text-[#7A1523] hover:text-[#620F1B] hover:bg-[#FAF4EB] rounded-xl transition-colors"
+              className="relative min-w-[38px] min-h-[38px] sm:min-w-[40px] sm:min-h-[40px] flex items-center justify-center p-1.5 sm:p-2 text-[#7A1523] hover:text-[#620F1B] hover:bg-[#FAF4EB] rounded-xl transition-colors"
               title="مركز وجداول أعياد ميلاد المخدومين"
             >
               <Cake className="w-4 h-4 sm:w-5 sm:h-5 text-[#C99718]" />
@@ -168,7 +168,7 @@ export const Header: React.FC = () => {
             {isHeadOrAssistant && (
               <button
                 onClick={() => setIsAccountsModalOpen(true)}
-                className="p-1.5 sm:p-2 text-[#7A1523] hover:text-[#620F1B] hover:bg-[#FAF4EB] rounded-xl transition-colors border border-transparent hover:border-[#D4AF37]/50"
+                className="min-w-[38px] min-h-[38px] sm:min-w-[40px] sm:min-h-[40px] flex items-center justify-center p-1.5 sm:p-2 text-[#7A1523] hover:text-[#620F1B] hover:bg-[#FAF4EB] rounded-xl transition-colors border border-transparent hover:border-[#D4AF37]/50"
                 title="إدارة الحسابات والأمان وكلمات المرور"
               >
                 <KeyRound className="w-4 h-4 sm:w-5 sm:h-5 text-[#966814]" />
@@ -179,7 +179,7 @@ export const Header: React.FC = () => {
             {isHeadOrAssistant && (
               <button
                 onClick={() => setIsRequestsModalOpen(true)}
-                className="relative p-1.5 sm:p-2 text-[#7A1523] hover:text-[#620F1B] hover:bg-[#FBF2D8] rounded-xl transition-colors"
+                className="relative min-w-[38px] min-h-[38px] sm:min-w-[40px] sm:min-h-[40px] flex items-center justify-center p-1.5 sm:p-2 text-[#7A1523] hover:text-[#620F1B] hover:bg-[#FBF2D8] rounded-xl transition-colors"
                 title="مراجعة طلبات التعديل وإشعارات الخدام"
               >
                 <Bell className="w-4 h-4 sm:w-5 sm:h-5" />
@@ -194,7 +194,7 @@ export const Header: React.FC = () => {
             {/* Account & Logout Control */}
             <button
               onClick={() => setIsRoleModalOpen(true)}
-              className="flex items-center gap-1.5 sm:gap-2 py-1 px-2 sm:py-1.5 sm:px-3 rounded-xl border border-[#EAE0D5] bg-[#FAF6EE] hover:bg-[#F4ECE0] hover:border-[#D4AF37] transition-all text-xs"
+              className="flex items-center gap-1.5 sm:gap-2 min-h-[38px] py-1 px-2 sm:py-1.5 sm:px-3 rounded-xl border border-[#EAE0D5] bg-[#FAF6EE] hover:bg-[#F4ECE0] hover:border-[#D4AF37] transition-all text-xs"
               title="حسابي والمزامنة السحابية وتسجيل الخروج"
             >
               <span className="w-6 h-6 rounded-full bg-[#7A1523] text-[#FBF2D8] flex items-center justify-center font-bold text-xs shadow-2xs">
@@ -251,7 +251,7 @@ export const Header: React.FC = () => {
               <button
                 onClick={() => setActiveTab('home')}
                 title="الرئيسية"
-                className={`flex items-center justify-center gap-1 py-1.5 px-0.5 rounded-lg font-bold transition-all text-[10px] sm:text-xs ${
+                className={`flex items-center justify-center gap-1 min-h-[38px] py-2 px-0.5 rounded-lg font-bold transition-all text-[10px] sm:text-xs ${
                   activeTab === 'home'
                     ? 'bg-[#7A1523] text-white shadow-2xs font-black'
                     : 'text-[#614943] hover:bg-[#F2EAE0]'
@@ -263,7 +263,7 @@ export const Header: React.FC = () => {
               <button
                 onClick={() => setActiveTab('students')}
                 title="بيانات المخدومين"
-                className={`flex items-center justify-center gap-1 py-1.5 px-0.5 rounded-lg font-bold transition-all text-[10px] sm:text-xs ${
+                className={`flex items-center justify-center gap-1 min-h-[38px] py-2 px-0.5 rounded-lg font-bold transition-all text-[10px] sm:text-xs ${
                   activeTab === 'students'
                     ? 'bg-[#7A1523] text-white shadow-2xs font-black'
                     : 'text-[#614943] hover:bg-[#F2EAE0]'
@@ -275,7 +275,7 @@ export const Header: React.FC = () => {
               <button
                 onClick={() => setActiveTab('servants')}
                 title="بيانات الخدام"
-                className={`flex items-center justify-center gap-1 py-1.5 px-0.5 rounded-lg font-bold transition-all text-[10px] sm:text-xs ${
+                className={`flex items-center justify-center gap-1 min-h-[38px] py-2 px-0.5 rounded-lg font-bold transition-all text-[10px] sm:text-xs ${
                   activeTab === 'servants'
                     ? 'bg-[#7A1523] text-white shadow-2xs font-black'
                     : 'text-[#614943] hover:bg-[#F2EAE0]'
@@ -287,7 +287,7 @@ export const Header: React.FC = () => {
               <button
                 onClick={() => setActiveTab('schedules')}
                 title="جداول الخدمة الشهرية"
-                className={`flex items-center justify-center gap-1 py-1.5 px-0.5 rounded-lg font-bold transition-all text-[10px] sm:text-xs ${
+                className={`flex items-center justify-center gap-1 min-h-[38px] py-2 px-0.5 rounded-lg font-bold transition-all text-[10px] sm:text-xs ${
                   activeTab === 'schedules'
                     ? 'bg-[#7A1523] text-white shadow-2xs font-black'
                     : 'text-[#614943] hover:bg-[#F2EAE0]'
@@ -299,7 +299,7 @@ export const Header: React.FC = () => {
               <button
                 onClick={() => setActiveTab('profile')}
                 title="بياناتي الشخصية"
-                className={`flex items-center justify-center gap-1 py-1.5 px-0.5 rounded-lg font-bold transition-all text-[10px] sm:text-xs ${
+                className={`flex items-center justify-center gap-1 min-h-[38px] py-2 px-0.5 rounded-lg font-bold transition-all text-[10px] sm:text-xs ${
                   activeTab === 'profile'
                     ? 'bg-[#7A1523] text-white shadow-2xs font-black'
                     : 'text-[#614943] hover:bg-[#F2EAE0]'
@@ -314,7 +314,7 @@ export const Header: React.FC = () => {
               <button
                 onClick={() => setActiveTab('home')}
                 title="الرئيسية"
-                className={`flex items-center justify-center gap-1 py-1.5 px-0.5 rounded-lg font-bold transition-all text-[11px] sm:text-xs ${
+                className={`flex items-center justify-center gap-1 min-h-[38px] py-2 px-0.5 rounded-lg font-bold transition-all text-[11px] sm:text-xs ${
                   activeTab === 'home'
                     ? 'bg-[#7A1523] text-white shadow-2xs font-black'
                     : 'text-[#614943] hover:bg-[#F2EAE0]'
@@ -326,7 +326,7 @@ export const Header: React.FC = () => {
               <button
                 onClick={() => setActiveTab('students')}
                 title="بيانات المخدومين"
-                className={`flex items-center justify-center gap-1 py-1.5 px-0.5 rounded-lg font-bold transition-all text-[11px] sm:text-xs ${
+                className={`flex items-center justify-center gap-1 min-h-[38px] py-2 px-0.5 rounded-lg font-bold transition-all text-[11px] sm:text-xs ${
                   activeTab === 'students'
                     ? 'bg-[#7A1523] text-white shadow-2xs font-black'
                     : 'text-[#614943] hover:bg-[#F2EAE0]'
@@ -338,7 +338,7 @@ export const Header: React.FC = () => {
               <button
                 onClick={() => setActiveTab('schedules')}
                 title="جداول الخدمة الشهرية"
-                className={`flex items-center justify-center gap-1 py-1.5 px-0.5 rounded-lg font-bold transition-all text-[11px] sm:text-xs ${
+                className={`flex items-center justify-center gap-1 min-h-[38px] py-2 px-0.5 rounded-lg font-bold transition-all text-[11px] sm:text-xs ${
                   activeTab === 'schedules'
                     ? 'bg-[#7A1523] text-white shadow-2xs font-black'
                     : 'text-[#614943] hover:bg-[#F2EAE0]'
@@ -350,7 +350,7 @@ export const Header: React.FC = () => {
               <button
                 onClick={() => setActiveTab('profile')}
                 title="بياناتي الشخصية"
-                className={`flex items-center justify-center gap-1 py-1.5 px-0.5 rounded-lg font-bold transition-all text-[11px] sm:text-xs ${
+                className={`flex items-center justify-center gap-1 min-h-[38px] py-2 px-0.5 rounded-lg font-bold transition-all text-[11px] sm:text-xs ${
                   activeTab === 'profile'
                     ? 'bg-[#7A1523] text-white shadow-2xs font-black'
                     : 'text-[#614943] hover:bg-[#F2EAE0]'

@@ -241,7 +241,7 @@ export const MakhdoumeenTab: React.FC = () => {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6 animate-in fade-in">
+    <div className="max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-5 sm:space-y-6 animate-in fade-in">
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
@@ -461,19 +461,19 @@ export const MakhdoumeenTab: React.FC = () => {
             >
               {/* Card Top: Avatar, Name, Grade & Gender Tags */}
               <div className="space-y-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3">
+                <div className="flex items-start justify-between gap-2.5">
+                  <div className="flex items-start gap-2.5 sm:gap-3 flex-1 min-w-0">
                     <Avatar
                       src={std.avatarUrl}
                       name={std.name}
-                      className="w-12 h-12 rounded-2xl bg-[#FAF6EE] border-2 border-[#D4AF37] text-[#7A1523] text-lg shadow-2xs"
+                      className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-[#FAF6EE] border-2 border-[#D4AF37] text-[#7A1523] text-lg shadow-2xs shrink-0"
                     />
-                    <div>
-                      <h3 className="font-extrabold text-[#2C1813] text-base group-hover:text-[#7A1523] transition-colors">
+                    <div className="flex-1 min-w-0">
+                      <h3 className="font-extrabold text-[#2C1813] text-[15px] sm:text-base leading-snug break-words group-hover:text-[#7A1523] transition-colors">
                         {std.name}
                       </h3>
                       {/* Academic Year and Gender badges */}
-                      <div className="flex items-center gap-1.5 mt-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5 mt-1">
                         <span className="text-[11px] font-bold text-[#7A1523] bg-[#FAF6EE] border border-[#EADCCE] px-2 py-0.5 rounded-lg">
                           {std.grade === 'first_primary' ? 'أولى ابتدائي' : 'ثانية ابتدائي'}
                         </span>
@@ -513,10 +513,11 @@ export const MakhdoumeenTab: React.FC = () => {
                         e.stopPropagation();
                         setStudentToDelete(std);
                       }}
-                      className="p-1.5 text-slate-300 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                      className="min-w-[36px] min-h-[36px] flex items-center justify-center text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition-colors"
                       title={`حذف المخدوم ${std.name}`}
+                      aria-label={`حذف المخدوم ${std.name}`}
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Trash2 className="w-4 h-4" />
                     </button>
                   </div>
                 </div>
@@ -565,25 +566,36 @@ export const MakhdoumeenTab: React.FC = () => {
 
       {/* Deep Details Modal (البيانات الزيادة الباقية التي تظهر عند الضغط) */}
       {selectedStudent && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#2C1813]/60 backdrop-blur-xs animate-in fade-in">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-[#2C1813]/60 backdrop-blur-xs animate-in fade-in">
           <div 
             className="w-full max-w-3xl bg-white rounded-3xl shadow-2xl border border-[#EAE0D5] overflow-hidden flex flex-col max-h-[92vh]"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
-            <div className="px-6 py-5 border-b border-[#EAE0D5] flex items-center justify-between bg-[#FAF6EE]">
-              <div className="flex items-center gap-3">
-                <Avatar
-                  src={selectedStudent.avatarUrl}
-                  name={selectedStudent.name}
-                  className="w-12 h-12 rounded-2xl bg-white border-2 border-[#D4AF37] text-[#7A1523] text-lg shadow-xs"
-                />
-                <div>
-                  <h2 className="text-lg font-extrabold text-[#2C1813]">{selectedStudent.name}</h2>
-                  <p className="text-xs text-[#7A1523] font-bold">
-                    {selectedStudent.className} · {selectedStudent.grade === 'first_primary' ? 'أولى ابتدائي' : 'ثانية ابتدائي'}
-                  </p>
+            <div className="px-4 sm:px-6 py-3.5 sm:py-5 border-b border-[#EAE0D5] flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#FAF6EE] shrink-0">
+              <div className="flex items-start justify-between gap-2.5">
+                <div className="flex items-center gap-3 flex-1 min-w-0">
+                  <Avatar
+                    src={selectedStudent.avatarUrl}
+                    name={selectedStudent.name}
+                    className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-white border-2 border-[#D4AF37] text-[#7A1523] text-lg shadow-xs shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <h2 className="text-base sm:text-lg font-extrabold text-[#2C1813] leading-snug break-words">
+                      {selectedStudent.name}
+                    </h2>
+                    <p className="text-xs text-[#7A1523] font-bold">
+                      {selectedStudent.className} · {selectedStudent.grade === 'first_primary' ? 'أولى ابتدائي' : 'ثانية ابتدائي'}
+                    </p>
+                  </div>
                 </div>
+                <button
+                  onClick={() => setSelectedStudent(null)}
+                  className="sm:hidden min-w-[40px] min-h-[40px] flex items-center justify-center text-[#755953] hover:text-[#2C1813] rounded-xl hover:bg-[#FAF4EB] shrink-0"
+                  aria-label="إغلاق"
+                >
+                  <X className="w-5 h-5" />
+                </button>
               </div>
 
               <div className="flex items-center gap-2 flex-wrap">
@@ -597,7 +609,7 @@ export const MakhdoumeenTab: React.FC = () => {
                       openFullEditForStudent(selectedStudent);
                     }
                   }}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors flex items-center gap-1 border ${
+                  className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold transition-colors flex items-center gap-1 border ${
                     isEditingStudentFull
                       ? 'bg-white text-[#614943] border-[#EAE0D5] hover:bg-slate-50'
                       : 'bg-[#FAF4EB] text-[#7A1523] border-[#D4AF37] hover:bg-[#F3E7D3]'
@@ -608,14 +620,15 @@ export const MakhdoumeenTab: React.FC = () => {
                 </button>
                 <button
                   onClick={() => setIsPointsModalOpen(true)}
-                  className="px-3.5 py-1.5 bg-[#7A1523] hover:bg-[#620F1B] text-white rounded-xl text-xs font-bold transition-colors flex items-center gap-1 shadow-xs"
+                  className="min-h-[38px] px-3.5 py-1.5 bg-[#7A1523] hover:bg-[#620F1B] text-white rounded-xl text-xs font-bold transition-colors flex items-center gap-1 shadow-xs"
                 >
                   <Star className="w-3.5 h-3.5 fill-[#F5C542] text-[#F5C542]" />
                   + مكافأة نقاط
                 </button>
                 <button
                   onClick={() => setSelectedStudent(null)}
-                  className="p-1.5 text-[#755953] hover:text-[#2C1813] rounded-lg hover:bg-[#FAF4EB]"
+                  className="hidden sm:flex min-w-[40px] min-h-[40px] items-center justify-center text-[#755953] hover:text-[#2C1813] rounded-xl hover:bg-[#FAF4EB]"
+                  aria-label="إغلاق"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -623,7 +636,7 @@ export const MakhdoumeenTab: React.FC = () => {
             </div>
 
             {/* Modal Scrollable Content (All deep extra details) */}
-            <div className="p-6 overflow-y-auto space-y-6 flex-1">
+            <div className="p-4 sm:p-6 overflow-y-auto space-y-5 sm:space-y-6 flex-1">
               {editStudentSuccess && (
                 <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -1317,8 +1330,8 @@ export const MakhdoumeenTab: React.FC = () => {
             </div>
 
             {/* Modal Footer */}
-            <div className="px-6 py-4 bg-[#FAF6EE] border-t border-[#EAE0D5] flex items-center justify-between">
-              <div className="flex items-center gap-3">
+            <div className="px-4 sm:px-6 py-3.5 sm:py-4 bg-[#FAF6EE] border-t border-[#EAE0D5] flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+              <div className="flex items-center gap-2.5 flex-wrap">
                 <span className="text-xs text-[#755953]">
                   رقم المعرف: <span className="font-mono text-[#2C1813] font-bold">{selectedStudent.id}</span>
                 </span>
@@ -1327,7 +1340,7 @@ export const MakhdoumeenTab: React.FC = () => {
                   onClick={() => {
                     setStudentToDelete(selectedStudent);
                   }}
-                  className="px-3.5 py-1.5 rounded-xl text-xs font-bold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 flex items-center gap-1.5 transition-colors"
+                  className="min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-bold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 flex items-center gap-1.5 transition-colors"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>حذف هذا المخدوم</span>
@@ -1336,7 +1349,7 @@ export const MakhdoumeenTab: React.FC = () => {
 
               <button
                 onClick={() => setSelectedStudent(null)}
-                className="px-5 py-2 bg-[#7A1523] text-white rounded-xl text-xs font-bold hover:bg-[#620F1B] transition-colors shadow-2xs"
+                className="min-h-[40px] px-5 py-2 bg-[#7A1523] text-white rounded-xl text-xs font-bold hover:bg-[#620F1B] transition-colors shadow-2xs mr-auto"
               >
                 إغلاق النافذة
               </button>

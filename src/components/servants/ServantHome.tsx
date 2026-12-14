@@ -57,7 +57,7 @@ export const ServantHome: React.FC = () => {
   const secondGradeStudents = students.filter((s) => s.grade === 'second_primary');
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto px-4 sm:px-6 py-6 animate-in fade-in">
+    <div className="space-y-5 sm:space-y-6 max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6 animate-in fade-in">
       {/* Welcome Banner */}
       <div className="bg-white rounded-3xl p-6 sm:p-8 border border-[#EAE0D5] shadow-xs flex flex-col md:flex-row items-center justify-between gap-6 relative overflow-hidden">
         <div className="flex items-center gap-4 text-center md:text-right z-10 max-w-2xl">
@@ -236,7 +236,7 @@ export const ServantHome: React.FC = () => {
             </div>
             <div>
               <h3 className="font-bold text-[#2C1813] text-sm">مكافأة نجوم ونقاط</h3>
-              <p className="text-xs text-[#755953] mt-0.5">إدخال السبب والدرجة يدوياً</p>
+              <p className="text-xs text-[#755953] mt-0.5">قوالب سريعة محفوظة أو إدخال يدوي</p>
             </div>
           </button>
 
@@ -290,7 +290,7 @@ export const ServantHome: React.FC = () => {
           <div className="flex items-center gap-2.5 shrink-0 flex-wrap justify-center sm:justify-start">
             <button
               onClick={() => setIsAccountsModalOpen(true)}
-              className="px-4 py-2 bg-[#D4AF37] hover:bg-[#C59F2D] text-[#4A1006] rounded-xl text-xs font-black transition-colors flex items-center gap-1.5 shadow-xs"
+              className="min-h-[40px] px-4 py-2 bg-[#D4AF37] hover:bg-[#C59F2D] text-[#4A1006] rounded-xl text-xs font-black transition-colors flex items-center gap-1.5 shadow-xs"
             >
               <KeyRound className="w-4 h-4 text-[#4A1006]" />
               إدارة الحسابات والأمان
@@ -298,7 +298,7 @@ export const ServantHome: React.FC = () => {
 
             <button
               onClick={() => setIsNewAnnModalOpen(true)}
-              className="px-4 py-2 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 border border-white/20"
+              className="min-h-[40px] px-4 py-2 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 border border-white/20"
             >
               <PlusCircle className="w-4 h-4 text-[#FDEABF]" />
               نشر إشعار جديد
@@ -306,7 +306,7 @@ export const ServantHome: React.FC = () => {
 
             <button
               onClick={() => setIsAlertsModalOpen(true)}
-              className="px-4 py-2 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 border border-white/20"
+              className="min-h-[40px] px-4 py-2 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 border border-white/20"
             >
               <FileCheck2 className="w-4 h-4 text-[#FDEABF]" />
               مراجعة الطلبات والإشعارات

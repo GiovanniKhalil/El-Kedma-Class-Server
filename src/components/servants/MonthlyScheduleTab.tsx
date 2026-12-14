@@ -462,7 +462,7 @@ export const MonthlyScheduleTab: React.FC = () => {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6 animate-in fade-in">
+    <div className="max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-5 sm:space-y-6 animate-in fade-in">
       {/* Top Main Schedule Switcher */}
       <div className="bg-white p-2 rounded-3xl border border-[#EAE0D5] shadow-xs flex flex-col sm:flex-row items-center gap-2">
         <button
@@ -923,18 +923,18 @@ export const MonthlyScheduleTab: React.FC = () => {
             const IconComponent = selectedTaskDetail.icon;
 
             return (
-              <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#2C1813]/60 backdrop-blur-xs animate-in fade-in">
+              <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-[#2C1813]/60 backdrop-blur-xs animate-in fade-in">
                 <div
-                  className="w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-[#EAE0D5] overflow-hidden flex flex-col max-h-[90vh]"
+                  className="w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-[#EAE0D5] overflow-hidden flex flex-col max-h-[92vh]"
                   onClick={(e) => e.stopPropagation()}
                 >
-                  <div className="px-6 py-4 border-b border-[#EAE0D5] flex items-center justify-between bg-gradient-to-r from-[#FAF4EB] via-[#FAF6EE] to-[#FFFDF9]">
-                    <div className="flex items-center gap-2.5">
+                  <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-[#EAE0D5] flex items-center justify-between gap-2 bg-gradient-to-r from-[#FAF4EB] via-[#FAF6EE] to-[#FFFDF9] shrink-0">
+                    <div className="flex items-center gap-2.5 min-w-0">
                       <div className="w-8 h-8 rounded-xl bg-[#7A1523] text-white flex items-center justify-center shrink-0 shadow-2xs">
                         <IconComponent className="w-4 h-4 text-[#F5C542]" />
                       </div>
-                      <div>
-                        <h3 className="text-sm font-black text-[#7A1523]">
+                      <div className="min-w-0">
+                        <h3 className="text-sm font-black text-[#7A1523] break-words">
                           {selectedTaskDetail.taskTitle}
                         </h3>
                         <p className="text-[11px] text-[#755953]">
@@ -945,13 +945,14 @@ export const MonthlyScheduleTab: React.FC = () => {
 
                     <button
                       onClick={() => setSelectedTaskDetail(null)}
-                      className="p-1.5 text-[#755953] hover:text-[#2C1813] rounded-lg transition-colors"
+                      className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#755953] hover:text-[#2C1813] rounded-xl transition-colors shrink-0"
+                      aria-label="إغلاق"
                     >
                       <X className="w-5 h-5" />
                     </button>
                   </div>
 
-                  <div className="p-6 space-y-4 overflow-y-auto text-right">
+                  <div className="p-4 sm:p-6 space-y-4 overflow-y-auto text-right">
                     {selectedTaskDetail.mode === 'lesson_first' ? (
                       <div className="p-3 rounded-xl bg-[#FAF6EE] border border-[#D4AF37]/50 text-xs space-y-1.5">
                         <div>

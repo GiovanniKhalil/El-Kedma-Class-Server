@@ -425,12 +425,12 @@ export const WeeklyVisitationTab: React.FC = () => {
                         className="w-12 h-12 rounded-xl bg-[#FAF6EE] border border-[#D4AF37] text-[#7A1523] text-base"
                       />
                       <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between gap-2">
-                          <h4 className="font-black text-sm text-[#2C1813] truncate">
+                        <div className="flex flex-wrap items-start justify-between gap-1.5">
+                          <h4 className="font-black text-sm text-[#2C1813] leading-snug break-words">
                             {student.name}
                           </h4>
                           <span
-                            className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border flex items-center gap-1 ${statusInfo.bg} ${statusInfo.text} ${statusInfo.border}`}
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border flex items-center gap-1 shrink-0 ${statusInfo.bg} ${statusInfo.text} ${statusInfo.border}`}
                           >
                             <span>{statusInfo.icon}</span>
                             <span>{statusInfo.label}</span>
@@ -477,7 +477,7 @@ export const WeeklyVisitationTab: React.FC = () => {
                               record.notes
                             )
                           }
-                          className="flex-1 py-1 px-2 text-xs rounded-xl border border-[#EAE0D5] bg-[#FAF8F5] font-semibold text-[#2C1813] focus:outline-hidden focus:ring-1 focus:ring-[#7A1523]"
+                          className="flex-1 min-h-[38px] py-1.5 px-2 text-xs rounded-xl border border-[#EAE0D5] bg-[#FAF8F5] font-semibold text-[#2C1813] focus:outline-hidden focus:ring-1 focus:ring-[#7A1523]"
                         >
                           <option value="pending">⏳ في الانتظار (لم يتم بعد)</option>
                           <option value="called">📞 تم الاتصال هاتفياً</option>
@@ -513,7 +513,7 @@ export const WeeklyVisitationTab: React.FC = () => {
                           href={getVisitationWhatsAppLink(student.parentPhone, student.name)}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="flex-1 py-1.5 px-2.5 rounded-xl bg-[#25D366] text-white hover:bg-[#1EBE5D] font-bold text-xs flex items-center justify-center gap-1.5 shadow-2xs transition-colors"
+                          className="flex-1 min-h-[38px] py-2 px-2.5 rounded-xl bg-[#25D366] text-white hover:bg-[#1EBE5D] font-bold text-xs flex items-center justify-center gap-1.5 shadow-2xs transition-colors"
                         >
                           <MessageCircle className="w-3.5 h-3.5" />
                           <span>واتساب الافتقاد 💬</span>
@@ -521,7 +521,7 @@ export const WeeklyVisitationTab: React.FC = () => {
 
                         <a
                           href={`tel:${student.parentPhone}`}
-                          className="py-1.5 px-3 rounded-xl bg-[#7A1523] text-white hover:bg-[#620F1B] font-bold text-xs flex items-center justify-center gap-1.5 shadow-2xs transition-colors"
+                          className="min-h-[38px] py-2 px-3 rounded-xl bg-[#7A1523] text-white hover:bg-[#620F1B] font-bold text-xs flex items-center justify-center gap-1.5 shadow-2xs transition-colors"
                         >
                           <Phone className="w-3.5 h-3.5" />
                           <span>اتصال 📞</span>
@@ -684,32 +684,32 @@ export const WeeklyVisitationTab: React.FC = () => {
                         return (
                           <div
                             key={st.id}
-                            className="bg-white rounded-xl p-2.5 border border-[#EFE8DE] flex items-center justify-between gap-3"
+                            className="bg-white rounded-xl p-2.5 sm:p-3 border border-[#EFE8DE] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
                           >
-                            <div className="flex items-center gap-2 min-w-0">
+                            <div className="flex items-start sm:items-center gap-2.5 flex-1 min-w-0">
                               <Avatar
                                 src={st.avatarUrl}
                                 name={st.name}
-                                className="w-8 h-8 rounded-lg bg-[#FAF6EE] border border-[#D4AF37] text-[#7A1523] text-xs"
+                                className="w-8 h-8 rounded-lg bg-[#FAF6EE] border border-[#D4AF37] text-[#7A1523] text-xs shrink-0"
                               />
-                              <div className="min-w-0">
-                                <div className="font-bold text-xs text-[#2C1813] truncate">
+                              <div className="flex-1 min-w-0">
+                                <div className="font-bold text-xs text-[#2C1813] leading-snug break-words">
                                   {st.name}
                                 </div>
-                                <div className="text-[10px] text-[#755953]">
+                                <div className="text-[10px] text-[#755953] break-words">
                                   {st.className} {st.parentPhone ? `· ${st.parentPhone}` : ''}
                                 </div>
                                 {rec.notes && (
-                                  <div className="text-[10px] text-[#7A1523] italic truncate max-w-[180px]">
+                                  <div className="text-[10px] text-[#7A1523] italic break-words mt-0.5">
                                     "{rec.notes}"
                                   </div>
                                 )}
                               </div>
                             </div>
 
-                            <div className="flex items-center gap-1.5 shrink-0">
+                            <div className="flex items-center justify-end gap-1.5 shrink-0">
                               <span
-                                className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border ${statusInfo.bg} ${statusInfo.text} ${statusInfo.border}`}
+                                className={`text-[10px] font-bold px-2 py-1 rounded-lg border ${statusInfo.bg} ${statusInfo.text} ${statusInfo.border}`}
                               >
                                 {statusInfo.icon} {statusInfo.label}
                               </span>
@@ -720,17 +720,19 @@ export const WeeklyVisitationTab: React.FC = () => {
                                     href={getVisitationWhatsAppLink(st.parentPhone, st.name)}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="p-1.5 rounded-lg bg-[#25D366] text-white hover:bg-[#1EBE5D] transition-colors shadow-2xs"
+                                    className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-xl bg-[#25D366] text-white hover:bg-[#1EBE5D] transition-colors shadow-2xs"
                                     title="واتساب"
+                                    aria-label={`واتساب ${st.name}`}
                                   >
-                                    <MessageCircle className="w-3 h-3" />
+                                    <MessageCircle className="w-3.5 h-3.5" />
                                   </a>
                                   <a
                                     href={`tel:${st.parentPhone}`}
-                                    className="p-1.5 rounded-lg bg-[#7A1523] text-white hover:bg-[#620F1B] transition-colors shadow-2xs"
+                                    className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-xl bg-[#7A1523] text-white hover:bg-[#620F1B] transition-colors shadow-2xs"
                                     title="اتصال"
+                                    aria-label={`اتصال ${st.name}`}
                                   >
-                                    <Phone className="w-3 h-3" />
+                                    <Phone className="w-3.5 h-3.5" />
                                   </a>
                                 </>
                               )}

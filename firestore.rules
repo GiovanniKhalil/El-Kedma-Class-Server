@@ -324,6 +324,23 @@ service cloud.firestore {
         data.isReadByHead is bool;
     }
 
+    function isValidPointPreset(data) {
+      return data.keys().hasAll([
+          'id', 'ownerUid', 'label', 'points', 'type', 'createdBy',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerUid', 'label', 'points', 'type', 'createdBy',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.ownerUid) &&
+        isBoundedString(data.label, 1, 120) &&
+        data.points is number && data.points >= 1 && data.points <= 1000 &&
+        data.type in ['bonus', 'penalty'] &&
+        isBoundedString(data.createdBy, 0, 120);
+    }
+
     // ------------------------------------------------------------------
     // Connection Health Check Document
     // ------------------------------------------------------------------
@@ -543,6 +560,26 @@ service cloud.firestore {
         incoming().id == existing().id &&
         incoming().diff(existing()).affectedKeys().hasOnly(['isReadByHead', 'updatedAt']);
       allow delete: if isSignedIn() && isValidId(logId);
+    }
+
+    // ------------------------------------------------------------------
+    // Saved Quick Point Presets (Multi-Device Sync for Servants)
+    // ------------------------------------------------------------------
+    match /pointPresets/{presetId} {
+      allow get: if isValidId(presetId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isSignedIn() &&
+        isValidId(presetId) &&
+        isValidPointPreset(incoming()) &&
+        incoming().id == presetId &&
+        incoming().ownerUid == request.auth.uid &&
+        hasValidTimestampsOnCreate();
+      allow update: if isSignedIn() &&
+        isValidId(presetId) &&
+        isValidPointPreset(incoming()) &&
+        hasImmutableOwnerAndTimestamps() &&
+        incoming().id == existing().id;
+      allow delete: if isSignedIn() && isValidId(presetId);
     }
   }
 }

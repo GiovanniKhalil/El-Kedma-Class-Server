@@ -12,6 +12,16 @@ export interface PointsEntry {
   reason?: string;
 }
 
+export interface PointPreset {
+  id: string;
+  label: string;
+  points: number;
+  type: 'bonus' | 'penalty';
+  createdBy?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export type AttendanceSessionType = 'mass' | 'sunday_school';
 
 export interface AttendanceRecord {

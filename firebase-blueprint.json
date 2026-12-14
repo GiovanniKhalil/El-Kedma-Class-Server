@@ -700,6 +700,51 @@
         }
       },
       "required": ["uid", "email", "name", "role", "linkedEntityId", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "PointPreset": {
+      "title": "PointPreset",
+      "description": "قوالب النقاط السريعة المحفوظة للخدام",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "points": {
+          "type": "number"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["bonus", "penalty"],
+          "maxLength": 20
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "ownerUid", "label", "points", "type", "createdBy", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -742,6 +787,10 @@
     "/servantLogs/{logId}": {
       "schema": { "$ref": "#/entities/ServantChangeLog" },
       "description": "سجل إشعارات تعديلات الخدام"
+    },
+    "/pointPresets/{presetId}": {
+      "schema": { "$ref": "#/entities/PointPreset" },
+      "description": "قوالب النقاط السريعة المحفوظة للخدام"
     }
   }
 }
