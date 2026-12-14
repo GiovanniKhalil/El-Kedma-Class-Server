@@ -104,11 +104,11 @@ export const QuickAttendanceModal: React.FC<QuickAttendanceModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-[#2C1813]/60 backdrop-blur-xs animate-in fade-in"
+      className="fixed inset-0 w-full h-full z-50 flex items-center justify-center p-3 sm:p-4 bg-black/50 backdrop-blur-sm animate-in fade-in"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-2xl bg-white rounded-3xl shadow-2xl border border-[#EAE0D5] overflow-hidden flex flex-col max-h-[92vh]"
+        className="w-full max-w-[calc(100vw-24px)] sm:max-w-2xl mx-auto bg-white rounded-3xl shadow-2xl border border-[#EAE0D5] overflow-hidden overflow-x-hidden flex flex-col max-h-[92vh]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

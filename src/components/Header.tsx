@@ -31,11 +31,11 @@ export const Header: React.FC = () => {
 
   return (
     <>
-      <header className="sticky top-0 z-40 bg-[#FFFDF9]/95 backdrop-blur-md border-b border-[#EAE0D5] shadow-xs">
-        <div className="max-w-7xl mx-auto px-2.5 sm:px-6 h-15 sm:h-18 flex items-center justify-between gap-2 sm:gap-4">
+      <header className="sticky top-0 z-40 w-full max-w-full overflow-x-hidden bg-[#FFFDF9]/95 backdrop-blur-md border-b border-[#EAE0D5] shadow-xs">
+        <div className="w-full max-w-7xl mx-auto px-3 sm:px-6 min-h-[56px] sm:h-18 py-1.5 sm:py-0 flex items-center justify-between gap-2 sm:gap-4">
           
           {/* Zone 1: Single brand lockup with circular church emblem icon */}
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0 min-w-0">
+          <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0">
             <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-full overflow-hidden border-2 border-[#D4AF37] shadow-xs shrink-0 bg-white ring-2 ring-[#7A1523]/10">
               <img
                 src="/assets/images/church_logo_icon_transparent.png"
@@ -50,9 +50,9 @@ export const Header: React.FC = () => {
                 e.preventDefault();
                 setActiveTab('home');
               }}
-              className="text-right leading-tight"
+              className="text-right leading-tight flex-1 min-w-0"
             >
-              <span className="text-xs sm:text-base font-black tracking-tight text-[#7A1523] block hover:text-[#620F1B] transition-colors line-clamp-1">
+              <span className="text-xs sm:text-base font-black tracking-tight text-[#7A1523] block hover:text-[#620F1B] transition-colors truncate">
                 أسرة الملاك ميخائيل · كنيسة ماريوحنا
               </span>
               <span className="text-[10px] sm:text-[11px] font-bold text-[#966814] block truncate">
@@ -145,20 +145,20 @@ export const Header: React.FC = () => {
           </nav>
 
           {/* Zone 3: Primary Actions (User Switcher, Notifications, Reset) */}
-          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-2.5 shrink-0">
             {/* Birthday Center Icon Trigger (connected next to the bell) */}
             <button
               onClick={() => setIsBirthdayModalOpen(true)}
-              className="relative min-w-[38px] min-h-[38px] sm:min-w-[40px] sm:min-h-[40px] flex items-center justify-center p-1.5 sm:p-2 text-[#7A1523] hover:text-[#620F1B] hover:bg-[#FAF4EB] rounded-xl transition-colors"
+              className="relative w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center text-[#7A1523] hover:text-[#620F1B] hover:bg-[#FAF4EB] rounded-xl transition-colors"
               title="مركز وجداول أعياد ميلاد المخدومين"
             >
               <Cake className="w-4 h-4 sm:w-5 sm:h-5 text-[#C99718]" />
               {todayBirthdays.length > 0 ? (
-                <span className="absolute -top-1 -right-1 min-w-[18px] sm:min-w-[20px] h-4.5 sm:h-5 px-1 rounded-full bg-[#7A1523] text-white text-[10px] sm:text-[11px] font-black flex items-center justify-center tabular-nums animate-pulse border border-white shadow-xs">
+                <span className="absolute top-0 right-0 min-w-[16px] sm:min-w-[18px] h-4 sm:h-4.5 px-1 rounded-full bg-[#7A1523] text-white text-[9px] sm:text-[10px] font-black flex items-center justify-center tabular-nums animate-pulse border border-white shadow-xs">
                   🎉 {todayBirthdays.length}
                 </span>
               ) : monthBirthdays.length > 0 ? (
-                <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#FAF4EB] text-[#7A1523] border border-[#EADBCE] text-[9px] font-bold flex items-center justify-center tabular-nums">
+                <span className="absolute top-0 right-0 min-w-[15px] h-3.5 px-1 rounded-full bg-[#FAF4EB] text-[#7A1523] border border-[#EADBCE] text-[9px] font-bold flex items-center justify-center tabular-nums">
                   {monthBirthdays.length}
                 </span>
               ) : null}
@@ -168,7 +168,7 @@ export const Header: React.FC = () => {
             {isHeadOrAssistant && (
               <button
                 onClick={() => setIsAccountsModalOpen(true)}
-                className="min-w-[38px] min-h-[38px] sm:min-w-[40px] sm:min-h-[40px] flex items-center justify-center p-1.5 sm:p-2 text-[#7A1523] hover:text-[#620F1B] hover:bg-[#FAF4EB] rounded-xl transition-colors border border-transparent hover:border-[#D4AF37]/50"
+                className="w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center text-[#7A1523] hover:text-[#620F1B] hover:bg-[#FAF4EB] rounded-xl transition-colors border border-transparent hover:border-[#D4AF37]/50"
                 title="إدارة الحسابات والأمان وكلمات المرور"
               >
                 <KeyRound className="w-4 h-4 sm:w-5 sm:h-5 text-[#966814]" />
@@ -179,12 +179,12 @@ export const Header: React.FC = () => {
             {isHeadOrAssistant && (
               <button
                 onClick={() => setIsRequestsModalOpen(true)}
-                className="relative min-w-[38px] min-h-[38px] sm:min-w-[40px] sm:min-h-[40px] flex items-center justify-center p-1.5 sm:p-2 text-[#7A1523] hover:text-[#620F1B] hover:bg-[#FBF2D8] rounded-xl transition-colors"
+                className="relative w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center text-[#7A1523] hover:text-[#620F1B] hover:bg-[#FBF2D8] rounded-xl transition-colors"
                 title="مراجعة طلبات التعديل وإشعارات الخدام"
               >
                 <Bell className="w-4 h-4 sm:w-5 sm:h-5" />
                 {totalAlerts > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[18px] sm:min-w-[20px] h-4.5 sm:h-5 px-1 rounded-full bg-[#7A1523] text-white text-[10px] sm:text-[11px] font-bold flex items-center justify-center tabular-nums animate-pulse">
+                  <span className="absolute top-0 right-0 min-w-[16px] sm:min-w-[18px] h-4 sm:h-4.5 px-1 rounded-full bg-[#7A1523] text-white text-[9px] sm:text-[10px] font-bold flex items-center justify-center tabular-nums animate-pulse border border-white">
                     {totalAlerts}
                   </span>
                 )}
@@ -194,10 +194,10 @@ export const Header: React.FC = () => {
             {/* Account & Logout Control */}
             <button
               onClick={() => setIsRoleModalOpen(true)}
-              className="flex items-center gap-1.5 sm:gap-2 min-h-[38px] py-1 px-2 sm:py-1.5 sm:px-3 rounded-xl border border-[#EAE0D5] bg-[#FAF6EE] hover:bg-[#F4ECE0] hover:border-[#D4AF37] transition-all text-xs"
+              className="flex items-center gap-1.5 sm:gap-2 min-h-[36px] sm:min-h-[40px] py-1 px-1.5 sm:py-1.5 sm:px-3 rounded-xl border border-[#EAE0D5] bg-[#FAF6EE] hover:bg-[#F4ECE0] hover:border-[#D4AF37] transition-all text-xs shrink-0"
               title="حسابي والمزامنة السحابية وتسجيل الخروج"
             >
-              <span className="w-6 h-6 rounded-full bg-[#7A1523] text-[#FBF2D8] flex items-center justify-center font-bold text-xs shadow-2xs">
+              <span className="w-6 h-6 rounded-full bg-[#7A1523] text-[#FBF2D8] flex items-center justify-center font-bold text-xs shadow-2xs shrink-0">
                 {isStudent ? '👦' : '👨‍🏫'}
               </span>
               <div className="text-right hidden sm:block">
@@ -219,13 +219,13 @@ export const Header: React.FC = () => {
           </div>
         </div>
 
-        {/* Mobile Navigation Bar - Compact & fully responsive without horizontal scroll */}
-        <div className="md:hidden border-t border-[#EAE0D5] px-1.5 py-1 bg-[#FAF7F2] shadow-2xs">
+        {/* Mobile Navigation Bar - Horizontal scrollable tab strip bounded strictly inside viewport */}
+        <div className="md:hidden w-full max-w-full border-t border-[#EAE0D5] px-3 py-1.5 bg-[#FAF7F2] shadow-2xs">
           {isStudent ? (
-            <div className="grid grid-cols-2 gap-1.5 w-full">
+            <div className="grid grid-cols-2 gap-1.5 w-full max-w-full">
               <button
                 onClick={() => setActiveTab('home')}
-                className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg font-bold transition-all text-xs ${
+                className={`flex items-center justify-center gap-1.5 min-h-[38px] py-2 px-2 rounded-lg font-bold transition-all text-xs ${
                   activeTab === 'home'
                     ? 'bg-[#7A1523] text-white shadow-2xs font-black'
                     : 'text-[#614943] hover:bg-[#F2EAE0]'
@@ -236,7 +236,7 @@ export const Header: React.FC = () => {
               </button>
               <button
                 onClick={() => setActiveTab('profile')}
-                className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg font-bold transition-all text-xs ${
+                className={`flex items-center justify-center gap-1.5 min-h-[38px] py-2 px-2 rounded-lg font-bold transition-all text-xs ${
                   activeTab === 'profile'
                     ? 'bg-[#7A1523] text-white shadow-2xs font-black'
                     : 'text-[#614943] hover:bg-[#F2EAE0]'
@@ -246,118 +246,69 @@ export const Header: React.FC = () => {
                 <span className="truncate">بياناتي والتعديل</span>
               </button>
             </div>
-          ) : isHeadOrAssistant ? (
-            <div className="grid grid-cols-5 gap-1 w-full">
-              <button
-                onClick={() => setActiveTab('home')}
-                title="الرئيسية"
-                className={`flex items-center justify-center gap-1 min-h-[38px] py-2 px-0.5 rounded-lg font-bold transition-all text-[10px] sm:text-xs ${
-                  activeTab === 'home'
-                    ? 'bg-[#7A1523] text-white shadow-2xs font-black'
-                    : 'text-[#614943] hover:bg-[#F2EAE0]'
-                }`}
-              >
-                <Home className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">الرئيسية</span>
-              </button>
-              <button
-                onClick={() => setActiveTab('students')}
-                title="بيانات المخدومين"
-                className={`flex items-center justify-center gap-1 min-h-[38px] py-2 px-0.5 rounded-lg font-bold transition-all text-[10px] sm:text-xs ${
-                  activeTab === 'students'
-                    ? 'bg-[#7A1523] text-white shadow-2xs font-black'
-                    : 'text-[#614943] hover:bg-[#F2EAE0]'
-                }`}
-              >
-                <Users className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">المخدومين</span>
-              </button>
-              <button
-                onClick={() => setActiveTab('servants')}
-                title="بيانات الخدام"
-                className={`flex items-center justify-center gap-1 min-h-[38px] py-2 px-0.5 rounded-lg font-bold transition-all text-[10px] sm:text-xs ${
-                  activeTab === 'servants'
-                    ? 'bg-[#7A1523] text-white shadow-2xs font-black'
-                    : 'text-[#614943] hover:bg-[#F2EAE0]'
-                }`}
-              >
-                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">الخدام</span>
-              </button>
-              <button
-                onClick={() => setActiveTab('schedules')}
-                title="جداول الخدمة الشهرية"
-                className={`flex items-center justify-center gap-1 min-h-[38px] py-2 px-0.5 rounded-lg font-bold transition-all text-[10px] sm:text-xs ${
-                  activeTab === 'schedules'
-                    ? 'bg-[#7A1523] text-white shadow-2xs font-black'
-                    : 'text-[#614943] hover:bg-[#F2EAE0]'
-                }`}
-              >
-                <Calendar className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">الجداول</span>
-              </button>
-              <button
-                onClick={() => setActiveTab('profile')}
-                title="بياناتي الشخصية"
-                className={`flex items-center justify-center gap-1 min-h-[38px] py-2 px-0.5 rounded-lg font-bold transition-all text-[10px] sm:text-xs ${
-                  activeTab === 'profile'
-                    ? 'bg-[#7A1523] text-white shadow-2xs font-black'
-                    : 'text-[#614943] hover:bg-[#F2EAE0]'
-                }`}
-              >
-                <User className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">بياناتي</span>
-              </button>
-            </div>
           ) : (
-            <div className="grid grid-cols-4 gap-1 w-full">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar w-full max-w-full">
               <button
                 onClick={() => setActiveTab('home')}
                 title="الرئيسية"
-                className={`flex items-center justify-center gap-1 min-h-[38px] py-2 px-0.5 rounded-lg font-bold transition-all text-[11px] sm:text-xs ${
+                className={`shrink-0 whitespace-nowrap flex items-center justify-center gap-1.5 min-h-[38px] py-2 px-3 rounded-xl font-bold transition-all text-xs ${
                   activeTab === 'home'
                     ? 'bg-[#7A1523] text-white shadow-2xs font-black'
                     : 'text-[#614943] hover:bg-[#F2EAE0]'
                 }`}
               >
                 <Home className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">الرئيسية</span>
+                <span>الرئيسية</span>
               </button>
               <button
                 onClick={() => setActiveTab('students')}
                 title="بيانات المخدومين"
-                className={`flex items-center justify-center gap-1 min-h-[38px] py-2 px-0.5 rounded-lg font-bold transition-all text-[11px] sm:text-xs ${
+                className={`shrink-0 whitespace-nowrap flex items-center justify-center gap-1.5 min-h-[38px] py-2 px-3 rounded-xl font-bold transition-all text-xs ${
                   activeTab === 'students'
                     ? 'bg-[#7A1523] text-white shadow-2xs font-black'
                     : 'text-[#614943] hover:bg-[#F2EAE0]'
                 }`}
               >
                 <Users className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">المخدومين</span>
+                <span>المخدومين</span>
               </button>
+              {isHeadOrAssistant && (
+                <button
+                  onClick={() => setActiveTab('servants')}
+                  title="بيانات الخدام"
+                  className={`shrink-0 whitespace-nowrap flex items-center justify-center gap-1.5 min-h-[38px] py-2 px-3 rounded-xl font-bold transition-all text-xs ${
+                    activeTab === 'servants'
+                      ? 'bg-[#7A1523] text-white shadow-2xs font-black'
+                      : 'text-[#614943] hover:bg-[#F2EAE0]'
+                  }`}
+                >
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                  <span>الخدام</span>
+                </button>
+              )}
               <button
                 onClick={() => setActiveTab('schedules')}
                 title="جداول الخدمة الشهرية"
-                className={`flex items-center justify-center gap-1 min-h-[38px] py-2 px-0.5 rounded-lg font-bold transition-all text-[11px] sm:text-xs ${
+                className={`shrink-0 whitespace-nowrap flex items-center justify-center gap-1.5 min-h-[38px] py-2 px-3 rounded-xl font-bold transition-all text-xs ${
                   activeTab === 'schedules'
                     ? 'bg-[#7A1523] text-white shadow-2xs font-black'
                     : 'text-[#614943] hover:bg-[#F2EAE0]'
                 }`}
               >
                 <Calendar className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">الجداول</span>
+                <span>الجداول</span>
               </button>
               <button
                 onClick={() => setActiveTab('profile')}
                 title="بياناتي الشخصية"
-                className={`flex items-center justify-center gap-1 min-h-[38px] py-2 px-0.5 rounded-lg font-bold transition-all text-[11px] sm:text-xs ${
+                className={`shrink-0 whitespace-nowrap flex items-center justify-center gap-1.5 min-h-[38px] py-2 px-3 rounded-xl font-bold transition-all text-xs ${
                   activeTab === 'profile'
                     ? 'bg-[#7A1523] text-white shadow-2xs font-black'
                     : 'text-[#614943] hover:bg-[#F2EAE0]'
                 }`}
               >
                 <User className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">بياناتي</span>
+                <span>بياناتي</span>
               </button>
             </div>
           )}

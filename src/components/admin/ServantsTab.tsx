@@ -208,7 +208,7 @@ export const ServantsTab: React.FC = () => {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6 animate-in fade-in">
+    <div className="w-full max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-6 animate-in fade-in overflow-x-hidden">
       {/* Header Banner */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
@@ -357,13 +357,13 @@ export const ServantsTab: React.FC = () => {
               <div className="space-y-3">
                 {/* Card Top: Avatar, Name, Role & Title */}
                 <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
                     <Avatar
                       src={srv.avatarUrl}
                       name={srv.name}
-                      className="w-13 h-13 rounded-2xl bg-[#FAF6EE] border-2 border-[#D4AF37] text-[#7A1523] text-xl shadow-2xs"
+                      className="w-13 h-13 rounded-2xl bg-[#FAF6EE] border-2 border-[#D4AF37] text-[#7A1523] text-xl shadow-2xs shrink-0"
                     />
-                    <div>
+                    <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
                         <h3 className="font-extrabold text-[#2C1813] text-base group-hover:text-[#7A1523] transition-colors line-clamp-1">
                           {srv.name}
@@ -499,9 +499,9 @@ export const ServantsTab: React.FC = () => {
 
       {/* Deep Details Modal for Selected Servant */}
       {selectedServant && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#2C1813]/60 backdrop-blur-xs animate-in fade-in">
+        <div className="fixed inset-0 w-full h-full z-50 flex items-center justify-center p-3 sm:p-4 bg-black/50 backdrop-blur-sm animate-in fade-in">
           <div
-            className="w-full max-w-3xl bg-white rounded-3xl shadow-2xl border border-[#EAE0D5] overflow-hidden flex flex-col max-h-[92vh]"
+            className="w-full max-w-[calc(100vw-24px)] sm:max-w-3xl mx-auto bg-white rounded-3xl shadow-2xl border border-[#EAE0D5] overflow-hidden overflow-x-hidden flex flex-col max-h-[92vh]"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Header */}
@@ -1058,9 +1058,9 @@ export const ServantsTab: React.FC = () => {
 
       {/* Add Servant Modal */}
       {isAddServantModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#2C1813]/60 backdrop-blur-xs animate-in fade-in">
+        <div className="fixed inset-0 w-full h-full z-50 flex items-center justify-center p-3 sm:p-4 bg-black/50 backdrop-blur-sm animate-in fade-in">
           <div
-            className="w-full max-w-2xl bg-white rounded-3xl shadow-2xl border border-[#EAE0D5] overflow-hidden flex flex-col max-h-[92vh]"
+            className="w-full max-w-[calc(100vw-24px)] sm:max-w-2xl mx-auto bg-white rounded-3xl shadow-2xl border border-[#EAE0D5] overflow-hidden overflow-x-hidden flex flex-col max-h-[92vh]"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
@@ -1292,9 +1292,9 @@ export const ServantsTab: React.FC = () => {
 
       {/* Delete Servant Confirmation Modal */}
       {servantToDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#2C1813]/60 backdrop-blur-xs animate-in fade-in">
+        <div className="fixed inset-0 w-full h-full z-50 flex items-center justify-center p-3 sm:p-4 bg-black/50 backdrop-blur-sm animate-in fade-in">
           <div
-            className="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-red-200 overflow-hidden flex flex-col p-6 text-right space-y-4"
+            className="w-full max-w-[calc(100vw-24px)] sm:max-w-md mx-auto bg-white rounded-3xl shadow-2xl border border-red-200 overflow-hidden overflow-x-hidden flex flex-col p-5 sm:p-6 text-right space-y-4 max-h-[92vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="w-12 h-12 rounded-2xl bg-red-100 text-red-600 flex items-center justify-center mx-auto shadow-xs">

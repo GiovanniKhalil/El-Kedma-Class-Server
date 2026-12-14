@@ -46,9 +46,9 @@ export const ChangePasswordModal: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#2C1813]/75 backdrop-blur-sm animate-in fade-in">
+    <div className="fixed inset-0 w-full h-full z-50 flex items-center justify-center p-3 sm:p-4 bg-black/50 backdrop-blur-sm animate-in fade-in">
       <div 
-        className="w-full max-w-md bg-white rounded-3xl shadow-2xl border-2 border-[#D4AF37] overflow-hidden"
+        className="w-full max-w-[calc(100vw-24px)] sm:max-w-md mx-auto bg-white rounded-3xl shadow-2xl border-2 border-[#D4AF37] overflow-hidden overflow-x-hidden max-h-[92vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header with Church Gold Banner */}

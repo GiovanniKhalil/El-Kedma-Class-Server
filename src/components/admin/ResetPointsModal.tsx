@@ -19,8 +19,8 @@ export const ResetPointsModal: React.FC<ResetPointsModalProps> = ({ isOpen, onCl
   // Extra safety guard: strictly Ameen and Assistant
   if (!isHeadOrAssistant) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-        <div className="bg-white rounded-3xl p-6 max-w-md w-full text-center space-y-4 shadow-2xl border border-red-200">
+      <div className="fixed inset-0 w-full h-full z-50 flex items-center justify-center p-3 sm:p-4 bg-black/50 backdrop-blur-sm animate-in fade-in">
+        <div className="bg-white rounded-3xl p-6 w-full max-w-[calc(100vw-24px)] sm:max-w-md mx-auto text-center space-y-4 shadow-2xl border border-red-200 overflow-x-hidden">
           <ShieldAlert className="w-12 h-12 text-red-600 mx-auto" />
           <h2 className="text-lg font-black text-red-700">غير مصرح لك بالوصول</h2>
           <p className="text-xs text-slate-600">
@@ -68,9 +68,9 @@ export const ResetPointsModal: React.FC<ResetPointsModalProps> = ({ isOpen, onCl
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#2C1813]/60 backdrop-blur-xs animate-in fade-in">
+    <div className="fixed inset-0 w-full h-full z-50 flex items-center justify-center p-3 sm:p-4 bg-black/50 backdrop-blur-sm animate-in fade-in">
       <div
-        className="w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-rose-200 overflow-hidden flex flex-col relative"
+        className="w-full max-w-[calc(100vw-24px)] sm:max-w-lg mx-auto bg-white rounded-3xl shadow-2xl border border-rose-200 overflow-hidden overflow-x-hidden flex flex-col relative max-h-[92vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Warning Strip */}

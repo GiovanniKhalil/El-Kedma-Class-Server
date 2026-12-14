@@ -25,7 +25,7 @@ const AppContent: React.FC = () => {
 
   if (isAuthChecking) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#FAF7F2] text-[#7A1523]">
+      <div className="min-h-screen w-full max-w-full overflow-x-hidden flex items-center justify-center bg-[#FAF7F2] text-[#7A1523]">
         <div className="text-center space-y-3">
           <div className="w-10 h-10 border-4 border-[#7A1523]/20 border-t-[#7A1523] rounded-full animate-spin mx-auto" />
           <p className="text-xs font-bold text-[#755953]">جاري تحميل بيانات الخدمة...</p>
@@ -40,7 +40,7 @@ const AppContent: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-800">
+    <div className="min-h-screen w-full max-w-full overflow-x-hidden flex flex-col bg-slate-50 text-slate-800">
       <Header />
       <BirthdayModal />
       <ChangePasswordModal />
@@ -49,7 +49,7 @@ const AppContent: React.FC = () => {
         onClose={() => setIsAccountsModalOpen(false)}
       />
 
-      <main className="flex-1 pb-16">
+      <main className="flex-1 pb-16 w-full max-w-full min-w-0">
         {isStudent ? (
           <>
             {activeTab === 'home' && <StudentHome />}
@@ -68,8 +68,8 @@ const AppContent: React.FC = () => {
       </main>
 
       {/* Quiet Footer */}
-      <footer className="border-t border-slate-200 bg-white py-6 text-center text-xs text-slate-500">
-        <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-3">
+      <footer className="w-full max-w-full border-t border-slate-200 bg-white py-6 text-center text-xs text-slate-500">
+        <div className="max-w-7xl mx-auto px-3 sm:px-4 flex flex-col sm:flex-row items-center justify-between gap-3">
           <p className="font-semibold text-slate-700">
             تطبيق أسرة الملاك ميخائيل (أسرة أولى وثانية ابتدائي) · مدارس الأحد · كنيسة ماريوحنا
           </p>

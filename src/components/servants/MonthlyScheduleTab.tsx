@@ -462,7 +462,7 @@ export const MonthlyScheduleTab: React.FC = () => {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-5 sm:space-y-6 animate-in fade-in">
+    <div className="w-full max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-5 sm:space-y-6 overflow-x-hidden animate-in fade-in">
       {/* Top Main Schedule Switcher */}
       <div className="bg-white p-2 rounded-3xl border border-[#EAE0D5] shadow-xs flex flex-col sm:flex-row items-center gap-2">
         <button
@@ -923,9 +923,9 @@ export const MonthlyScheduleTab: React.FC = () => {
             const IconComponent = selectedTaskDetail.icon;
 
             return (
-              <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-[#2C1813]/60 backdrop-blur-xs animate-in fade-in">
+              <div className="fixed inset-0 w-full h-full z-50 flex items-center justify-center p-3 sm:p-4 bg-black/50 backdrop-blur-sm animate-in fade-in">
                 <div
-                  className="w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-[#EAE0D5] overflow-hidden flex flex-col max-h-[92vh]"
+                  className="w-full max-w-[calc(100vw-24px)] sm:max-w-lg mx-auto bg-white rounded-3xl shadow-2xl border border-[#EAE0D5] overflow-hidden overflow-x-hidden flex flex-col max-h-[92vh]"
                   onClick={(e) => e.stopPropagation()}
                 >
                   <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-[#EAE0D5] flex items-center justify-between gap-2 bg-gradient-to-r from-[#FAF4EB] via-[#FAF6EE] to-[#FFFDF9] shrink-0">
@@ -1166,9 +1166,9 @@ export const MonthlyScheduleTab: React.FC = () => {
 
           {/* Edit Week Modal (Head & Assistant) */}
           {editingWeek && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#2C1813]/60 backdrop-blur-xs animate-in fade-in">
+            <div className="fixed inset-0 w-full h-full z-50 flex items-center justify-center p-3 sm:p-4 bg-black/50 backdrop-blur-sm animate-in fade-in">
               <div
-                className="w-full max-w-4xl bg-white rounded-3xl shadow-2xl border border-[#EAE0D5] overflow-hidden flex flex-col max-h-[92vh]"
+                className="w-full max-w-[calc(100vw-24px)] sm:max-w-4xl mx-auto bg-white rounded-3xl shadow-2xl border border-[#EAE0D5] overflow-hidden overflow-x-hidden flex flex-col max-h-[92vh]"
                 onClick={(e) => e.stopPropagation()}
               >
                 <div className="px-6 py-4 border-b border-[#EAE0D5] flex items-center justify-between bg-[#FAF6EE]">
@@ -1440,9 +1440,9 @@ export const MonthlyScheduleTab: React.FC = () => {
 
           {/* Add New Week Modal (Head & Assistant) */}
           {isAddingNewWeek && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#2C1813]/60 backdrop-blur-xs animate-in fade-in">
+            <div className="fixed inset-0 w-full h-full z-50 flex items-center justify-center p-3 sm:p-4 bg-black/50 backdrop-blur-sm animate-in fade-in">
               <div
-                className="w-full max-w-4xl bg-white rounded-3xl shadow-2xl border border-[#EAE0D5] overflow-hidden flex flex-col max-h-[92vh]"
+                className="w-full max-w-[calc(100vw-24px)] sm:max-w-4xl mx-auto bg-white rounded-3xl shadow-2xl border border-[#EAE0D5] overflow-hidden overflow-x-hidden flex flex-col max-h-[92vh]"
                 onClick={(e) => e.stopPropagation()}
               >
                 <div className="px-6 py-4 border-b border-[#EAE0D5] flex items-center justify-between bg-[#FAF6EE]">

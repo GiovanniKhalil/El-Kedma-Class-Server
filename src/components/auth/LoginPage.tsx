@@ -153,11 +153,11 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col justify-between bg-gradient-to-b from-[#FAF7F2] via-[#FAF4EB] to-[#F3EADB] text-[#2C1813] selection:bg-[#7A1523]/15 selection:text-[#7A1523]">
+    <div className="min-h-screen w-full max-w-full overflow-x-hidden flex flex-col justify-between bg-gradient-to-b from-[#FAF7F2] via-[#FAF4EB] to-[#F3EADB] text-[#2C1813] selection:bg-[#7A1523]/15 selection:text-[#7A1523]">
       {/* Top Bar with Church emblem */}
-      <header className="border-b border-[#EAE0D5] bg-[#FFFDF9]/90 backdrop-blur-md py-3.5 px-4 shadow-2xs">
-        <div className="max-w-6xl mx-auto flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
+      <header className="w-full max-w-full border-b border-[#EAE0D5] bg-[#FFFDF9]/90 backdrop-blur-md py-3.5 px-3 sm:px-4 shadow-2xs">
+        <div className="max-w-6xl mx-auto flex items-center justify-between gap-3 min-w-0">
+          <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-full overflow-hidden border-2 border-[#D4AF37] shadow-xs shrink-0 bg-white ring-2 ring-[#7A1523]/10">
               <img
                 src="/assets/images/church_logo_icon_transparent.png"

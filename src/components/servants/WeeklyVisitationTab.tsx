@@ -557,7 +557,7 @@ export const WeeklyVisitationTab: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="relative flex-1 min-w-[180px]">
+            <div className="relative flex-1 min-w-0 w-full sm:w-auto sm:min-w-[180px]">
               <Search className="w-3.5 h-3.5 text-[#8C6B14] absolute right-2.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
@@ -756,8 +756,8 @@ export const WeeklyVisitationTab: React.FC = () => {
 
       {/* EDIT ASSIGNMENTS MODAL (Head / Assistant only) */}
       {editingServantId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in">
-          <div className="bg-white w-full max-w-lg rounded-3xl shadow-xl border border-[#EAE0D5] p-6 space-y-4 text-right">
+        <div className="fixed inset-0 w-full h-full z-50 flex items-center justify-center p-3 sm:p-4 bg-black/50 backdrop-blur-sm animate-in fade-in">
+          <div className="bg-white w-full max-w-[calc(100vw-24px)] sm:max-w-lg mx-auto overflow-x-hidden rounded-3xl shadow-xl border border-[#EAE0D5] p-4 sm:p-6 space-y-4 text-right max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-[#F0E6D8]">
               <div>
                 <h3 className="font-black text-base text-[#2C1813]">

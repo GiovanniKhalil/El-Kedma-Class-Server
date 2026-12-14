@@ -136,29 +136,29 @@ export const AccountManagementModal: React.FC<AccountManagementModalProps> = ({ 
   const totalCustom = accounts.length - totalTemp;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#2C1813]/70 backdrop-blur-xs animate-in fade-in">
+    <div className="fixed inset-0 w-full h-full z-50 flex items-center justify-center p-3 sm:p-4 bg-black/50 backdrop-blur-sm animate-in fade-in">
       <div
-        className="w-full max-w-4xl bg-white rounded-3xl shadow-2xl border border-[#EAE0D5] overflow-hidden flex flex-col max-h-[92vh]"
+        className="w-full max-w-[calc(100vw-24px)] sm:max-w-4xl mx-auto bg-white rounded-3xl shadow-2xl border border-[#EAE0D5] overflow-hidden overflow-x-hidden flex flex-col max-h-[92vh]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-6 py-5 bg-gradient-to-r from-[#7A1523] via-[#8C1B2A] to-[#620F1B] text-white flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-[#D4AF37]/25 border border-[#D4AF37] flex items-center justify-center shadow-inner">
+        <div className="px-4 sm:px-6 py-4 sm:py-5 bg-gradient-to-r from-[#7A1523] via-[#8C1B2A] to-[#620F1B] text-white flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <div className="w-10 h-10 rounded-2xl bg-[#D4AF37]/25 border border-[#D4AF37] flex items-center justify-center shadow-inner shrink-0">
               <Shield className="w-5 h-5 text-[#F5C542]" />
             </div>
-            <div>
-              <h2 className="text-base sm:text-lg font-black tracking-tight">
+            <div className="min-w-0">
+              <h2 className="text-sm sm:text-lg font-black tracking-tight">
                 لوحة إدارة الحسابات والأمان (أمين ومساعد أمين الفصل)
               </h2>
-              <p className="text-xs text-[#FAF4EB]/85 font-medium">
+              <p className="text-[11px] sm:text-xs text-[#FAF4EB]/85 font-medium">
                 توليد كلمات المرور المؤقتة المشفرة وضبط أسماء المستخدمين للخدام والمخدومين
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-2 text-white/80 hover:text-white hover:bg-white/10 rounded-xl transition-colors"
+            className="p-2 text-white/80 hover:text-white hover:bg-white/10 rounded-xl transition-colors shrink-0"
             title="إغلاق"
           >
             <X className="w-5 h-5" />
@@ -483,8 +483,8 @@ export const AccountManagementModal: React.FC<AccountManagementModalProps> = ({ 
 
       {/* Add User Modal Sub-dialog */}
       {isAddUserOpen && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-[#2C1813]/80">
-          <div className="w-full max-w-md bg-white rounded-3xl p-6 shadow-2xl border border-[#EAE0D5]">
+        <div className="fixed inset-0 w-full h-full z-60 flex items-center justify-center p-3 sm:p-4 bg-black/50 backdrop-blur-sm animate-in fade-in">
+          <div className="w-full max-w-[calc(100vw-24px)] sm:max-w-md mx-auto bg-white rounded-3xl p-5 sm:p-6 shadow-2xl border border-[#EAE0D5] overflow-x-hidden max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
               <h3 className="font-bold text-base text-[#7A1523] flex items-center gap-2">
                 <UserPlus className="w-5 h-5 text-[#966814]" />

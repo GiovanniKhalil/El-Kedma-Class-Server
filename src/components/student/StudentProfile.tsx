@@ -64,7 +64,7 @@ export const StudentProfile: React.FC = () => {
   };
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6 space-y-6 animate-in fade-in">
+    <div className="w-full max-w-4xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-6 animate-in fade-in overflow-x-hidden">
       {/* Top Banner */}
       <div className="bg-white rounded-3xl p-6 border border-[#EAE0D5] shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
         <div className="flex items-center gap-4 text-center sm:text-right">
@@ -358,7 +358,7 @@ export const StudentProfile: React.FC = () => {
                 key={req.id}
                 className="p-4 rounded-xl border border-[#EAE0D5] bg-[#FAF7F2] text-xs space-y-2"
               >
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <span className="font-bold text-[#2C1813]">تعديل: {req.fieldToChange}</span>
                     <span className="text-[#755953]">·</span>

@@ -37,11 +37,11 @@ export const BatchManageModal: React.FC<BatchManageModalProps> = ({
   if (!isHeadOrAssistant) {
     return (
       <div
-        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs"
+        className="fixed inset-0 w-full h-full z-50 flex items-center justify-center p-3 sm:p-4 bg-black/50 backdrop-blur-sm animate-in fade-in"
         onClick={onClose}
       >
         <div
-          className="bg-white rounded-3xl p-6 max-w-md w-full text-center space-y-4 shadow-2xl border border-red-200"
+          className="bg-white rounded-3xl p-6 w-full max-w-[calc(100vw-24px)] sm:max-w-md mx-auto text-center space-y-4 shadow-2xl border border-red-200 overflow-x-hidden"
           onClick={(e) => e.stopPropagation()}
         >
           <ShieldAlert className="w-12 h-12 text-red-600 mx-auto" />
@@ -116,11 +116,11 @@ export const BatchManageModal: React.FC<BatchManageModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#2C1813]/60 backdrop-blur-xs animate-in fade-in"
+      className="fixed inset-0 w-full h-full z-50 flex items-center justify-center p-3 sm:p-4 bg-black/50 backdrop-blur-sm animate-in fade-in"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-[#EAE0D5] overflow-hidden flex flex-col"
+        className="w-full max-w-[calc(100vw-24px)] sm:max-w-lg mx-auto bg-white rounded-3xl shadow-2xl border border-[#EAE0D5] overflow-hidden overflow-x-hidden flex flex-col max-h-[92vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

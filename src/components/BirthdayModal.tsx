@@ -112,8 +112,8 @@ export const BirthdayModal: React.FC = () => {
   });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/60 backdrop-blur-xs animate-in fade-in">
-      <div className="bg-[#FFFDF9] w-full max-w-4xl max-h-[92vh] rounded-3xl shadow-2xl border border-[#EAE0D5] flex flex-col overflow-hidden text-right">
+    <div className="fixed inset-0 w-full h-full z-50 flex items-center justify-center p-3 sm:p-4 bg-black/50 backdrop-blur-sm animate-in fade-in">
+      <div className="bg-[#FFFDF9] w-full max-w-[calc(100vw-24px)] sm:max-w-4xl mx-auto max-h-[92vh] rounded-3xl shadow-2xl border border-[#EAE0D5] flex flex-col overflow-hidden overflow-x-hidden text-right">
         
         {/* Header with Festive Church Aesthetic (Sticky Top) */}
         <div className="sticky top-0 z-30 bg-gradient-to-r from-[#7A1523] via-[#8C1B2A] to-[#630E1B] text-white p-4 sm:p-6 relative overflow-hidden shadow-md">

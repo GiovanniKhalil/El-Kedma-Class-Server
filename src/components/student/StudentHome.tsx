@@ -32,11 +32,11 @@ export const StudentHome: React.FC = () => {
   const progressPercent = Math.min(100, Math.round((currentPoints / nextTierPoints) * 100));
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto px-4 sm:px-6 py-6 animate-in fade-in">
+    <div className="space-y-6 w-full max-w-6xl mx-auto px-3 sm:px-6 py-4 sm:py-6 overflow-x-hidden animate-in fade-in">
       {/* Hero Welcome Card */}
-      <div className="relative rounded-3xl overflow-hidden bg-gradient-to-r from-[#620F1B] via-[#7A1523] to-[#A46714] text-white shadow-md p-6 sm:p-8 border border-[#D4AF37]/30">
+      <div className="relative rounded-3xl overflow-hidden bg-gradient-to-r from-[#620F1B] via-[#7A1523] to-[#A46714] text-white shadow-md p-5 sm:p-8 border border-[#D4AF37]/30">
         <div className="relative z-10 flex flex-col md:flex-row items-center justify-between gap-6">
-          <div className="flex items-center gap-4 text-center md:text-right">
+          <div className="flex items-center gap-4 text-center md:text-right w-full min-w-0">
             {/* Church Emblem Badge */}
             <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full overflow-hidden border-2 border-[#D4AF37] shadow-md shrink-0 bg-white ring-4 ring-white/10 hidden sm:block">
               <img
@@ -47,12 +47,12 @@ export const StudentHome: React.FC = () => {
               />
             </div>
 
-            <div className="space-y-2 max-w-xl">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 backdrop-blur-xs text-xs font-bold text-[#FDEABF] border border-white/20">
-                <Sparkles className="w-3.5 h-3.5 text-[#F5C542]" />
-                كنيسة ماريوحنا المعمدان بالمعراج · أسرة أولى وثانية ابتدائي
+            <div className="space-y-2 max-w-xl w-full min-w-0">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 backdrop-blur-xs text-xs font-bold text-[#FDEABF] border border-white/20 max-w-full">
+                <Sparkles className="w-3.5 h-3.5 text-[#F5C542] shrink-0" />
+                <span className="truncate">كنيسة ماريوحنا المعمدان بالمعراج · أسرة أولى وثانية ابتدائي</span>
               </span>
-              <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
+              <h1 className="text-xl sm:text-3xl font-black tracking-tight text-white break-words">
                 أهلاً بك يا بطلنا الغالي، {student.name}! ✨
               </h1>
               <div className="flex flex-wrap items-center justify-center md:justify-start gap-2 text-xs font-bold text-white/90">
@@ -78,7 +78,7 @@ export const StudentHome: React.FC = () => {
           </div>
 
           {/* Points Counter Box */}
-          <div className="bg-[#460C14]/50 backdrop-blur-md rounded-2xl p-5 border border-[#D4AF37]/50 text-center min-w-[220px] shadow-inner">
+          <div className="bg-[#460C14]/50 backdrop-blur-md rounded-2xl p-5 border border-[#D4AF37]/50 text-center w-full md:w-auto min-w-0 md:min-w-[220px] shadow-inner">
             <span className="text-xs font-bold text-[#FDEABF] block uppercase tracking-wider">
               رصيد النجوم والنقاط
             </span>

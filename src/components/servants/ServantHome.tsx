@@ -57,10 +57,10 @@ export const ServantHome: React.FC = () => {
   const secondGradeStudents = students.filter((s) => s.grade === 'second_primary');
 
   return (
-    <div className="space-y-5 sm:space-y-6 max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6 animate-in fade-in">
+    <div className="space-y-5 sm:space-y-6 w-full max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6 overflow-x-hidden animate-in fade-in">
       {/* Welcome Banner */}
-      <div className="bg-white rounded-3xl p-6 sm:p-8 border border-[#EAE0D5] shadow-xs flex flex-col md:flex-row items-center justify-between gap-6 relative overflow-hidden">
-        <div className="flex items-center gap-4 text-center md:text-right z-10 max-w-2xl">
+      <div className="bg-white rounded-3xl p-4 sm:p-8 border border-[#EAE0D5] shadow-xs flex flex-col md:flex-row items-center justify-between gap-5 sm:gap-6 relative overflow-hidden">
+        <div className="flex items-center gap-4 text-center md:text-right z-10 max-w-2xl w-full min-w-0">
           {/* Church Circular Emblem */}
           <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full overflow-hidden border-2 border-[#D4AF37] shadow-xs shrink-0 bg-white ring-4 ring-[#7A1523]/5 hidden sm:block">
             <img
@@ -90,8 +90,8 @@ export const ServantHome: React.FC = () => {
         </div>
 
         {/* Quick Summary Pill with Stage Breakdown */}
-        <div className="flex items-center gap-3 z-10 w-full md:w-auto text-xs">
-          <div className="bg-[#FAF7F2] border border-[#EAE0D5] p-3 sm:py-3.5 sm:px-4 rounded-2xl w-full md:w-auto min-w-[210px] sm:min-w-[240px] shadow-xs">
+        <div className="flex items-center gap-3 z-10 w-full md:w-auto text-xs min-w-0">
+          <div className="bg-[#FAF7F2] border border-[#EAE0D5] p-3 sm:py-3.5 sm:px-4 rounded-2xl w-full md:w-auto min-w-0 md:min-w-[240px] shadow-xs">
             <div className="flex items-center justify-between gap-3 pb-2 mb-2 border-b border-[#EAE0D5]">
               <div className="flex items-center gap-1.5 font-bold text-[#755953]">
                 <Users className="w-3.5 h-3.5 text-[#7A1523]" />
