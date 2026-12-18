@@ -1,5 +1,6 @@
 import {
   Announcement,
+  CustomScheduleSection,
   DataChangeRequest,
   MonthlySchedule,
   MonthlyVisitationSchedule,
@@ -178,6 +179,43 @@ function sanitizeScheduleSegments(
   return result;
 }
 
+function sanitizeCustomScheduleSections(rawCustom: unknown): CustomScheduleSection[] {
+  if (!Array.isArray(rawCustom)) return [];
+  const seenIds = new Set<string>();
+  const seenTitles = new Set<string>();
+  const result: CustomScheduleSection[] = [];
+
+  for (let i = 0; i < Math.min(rawCustom.length, 30); i += 1) {
+    const entry = rawCustom[i];
+    if (!entry || typeof entry !== 'object') continue;
+    const rec = entry as Record<string, unknown>;
+    const title = clampStr(rec.title, 120, '');
+    if (!title) continue;
+    const normalizedTitle = title.toLocaleLowerCase('ar');
+    if (seenTitles.has(normalizedTitle)) continue;
+
+    let id = sanitizeId(typeof rec.id === 'string' ? rec.id : `csec-${i + 1}`, 'csec');
+    if (seenIds.has(id)) {
+      id = sanitizeId(`${id}-${i + 1}`, 'csec');
+    }
+    seenIds.add(id);
+    seenTitles.add(normalizedTitle);
+
+    const primaryServantId = clampStr(rec.primaryServantId, 120, '');
+    const backupServantId = clampStr(rec.backupServantId, 120, '');
+
+    result.push({
+      id,
+      title,
+      enabled: Boolean(rec.enabled),
+      ...(primaryServantId ? { primaryServantId } : {}),
+      ...(backupServantId ? { backupServantId } : {}),
+    });
+  }
+
+  return result;
+}
+
 export function normalizeWeeklyScheduleItem(
   rawWeek: Partial<WeeklyScheduleItem> & Record<string, unknown>,
   index = 0
@@ -196,6 +234,7 @@ export function normalizeWeeklyScheduleItem(
   const firstVerse = clampStr(rawWeek.firstPrimaryVerse, 400, '');
   const secondTopic = clampStr(rawWeek.secondPrimaryLessonTopic, 300, '');
   const secondVerse = clampStr(rawWeek.secondPrimaryVerse, 400, '');
+  const customSections = sanitizeCustomScheduleSections(rawWeek.customSections);
 
   const resolvedTheme =
     legacyTheme ||
@@ -225,6 +264,7 @@ export function normalizeWeeklyScheduleItem(
     lessonTeacherSecond: clampStr(rawWeek.lessonTeacherSecond, 120, ''),
     lessonTeacherSecondBackup: clampStr(rawWeek.lessonTeacherSecondBackup, 120, ''),
     segments: sanitizeScheduleSegments(rawWeek.segments),
+    ...(customSections.length > 0 ? { customSections } : {}),
     notes: clampStr(rawWeek.notes, 1000, ''),
   };
 }

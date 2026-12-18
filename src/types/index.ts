@@ -147,6 +147,14 @@ export const SCHEDULE_SEGMENT_DEFINITIONS: Array<{
   { key: 'visitationReview', label: 'مسئول عن مراجعة الافتقاد', modalTitle: 'مسئول عن مراجعة الافتقاد' },
 ];
 
+export interface CustomScheduleSection {
+  id: string;
+  title: string;              // اسم الفقرة فقط (مثال: ترنيمة، مسابقة، تمثيلية...)
+  enabled: boolean;
+  primaryServantId?: string;
+  backupServantId?: string;
+}
+
 export interface WeeklyScheduleItem {
   id: string;
   weekNumber: number;
@@ -166,6 +174,7 @@ export interface WeeklyScheduleItem {
   lessonTeacherSecond?: string;       // خادم الدرس من ثانية (أساسي)
   lessonTeacherSecondBackup?: string; // خادم درس ثانية (احتياطي)
   segments: Record<ScheduleSegmentKey, ScheduleSegmentAssignment>;
+  customSections?: CustomScheduleSection[];
   notes?: string;
 }
 

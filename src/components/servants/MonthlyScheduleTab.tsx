@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import {
+  CustomScheduleSection,
   WeeklyScheduleItem,
   Servant,
   ScheduleSegmentKey,
@@ -39,6 +40,7 @@ import {
   Church,
   BookOpenCheck,
   Clock,
+  RotateCcw,
 } from 'lucide-react';
 
 const SEGMENT_ICONS: Record<ScheduleSegmentKey, React.ComponentType<{ className?: string }>> = {
@@ -58,6 +60,7 @@ interface ServantSelectFieldProps {
   servants: Servant[];
   placeholder?: string;
   isBackup?: boolean;
+  valueMode?: 'name' | 'id';
 }
 
 const ServantSelectField: React.FC<ServantSelectFieldProps> = ({
@@ -67,23 +70,29 @@ const ServantSelectField: React.FC<ServantSelectFieldProps> = ({
   servants,
   placeholder,
   isBackup = false,
+  valueMode = 'name',
 }) => {
-  const knownNames = servants.map((s) => s.name);
+  const knownValues = servants.map((s) => (valueMode === 'id' ? s.id : s.name));
+  const matchedByName =
+    valueMode === 'id' && value
+      ? servants.find((s) => s.name.trim() === value.trim())
+      : undefined;
+  const effectiveValue = matchedByName ? matchedByName.id : value;
   const commonPresets = ['أمانة الخدمة', 'جميع خدام الفصل', 'قدس أبونا المشرف'];
   const [isCustom, setIsCustom] = useState(() => {
-    if (!value) return false;
-    return !knownNames.includes(value) && !commonPresets.includes(value);
+    if (!effectiveValue) return false;
+    return !knownValues.includes(effectiveValue) && !commonPresets.includes(effectiveValue);
   });
 
   return (
-    <div className="space-y-1">
-      <div className="flex items-center justify-between">
-        <label className="block text-[11px] font-bold text-[#2C1813] flex items-center gap-1">
-          {isBackup && <ShieldCheck className="w-3.5 h-3.5 text-[#A46714]" />}
-          {label}
+    <div className="space-y-1 min-w-0">
+      <div className="flex items-center justify-between gap-1">
+        <label className="block text-[11px] font-bold text-[#2C1813] flex items-center gap-1 min-w-0 truncate">
+          {isBackup && <ShieldCheck className="w-3.5 h-3.5 text-[#A46714] shrink-0" />}
+          <span className="truncate">{label}</span>
         </label>
         <span
-          className={`text-[10px] px-1.5 py-0.2 rounded font-semibold ${
+          className={`text-[10px] px-1.5 py-0.2 rounded font-semibold shrink-0 ${
             isBackup ? 'text-[#8C6B14] bg-[#FAF4EB]' : 'text-[#7A1523] bg-[#FAF6EE]'
           }`}
         >
@@ -93,7 +102,7 @@ const ServantSelectField: React.FC<ServantSelectFieldProps> = ({
 
       <div className="space-y-1">
         <select
-          value={isCustom ? 'custom' : value}
+          value={isCustom ? 'custom' : effectiveValue}
           onChange={(e) => {
             const selected = e.target.value;
             if (selected === 'custom') {
@@ -103,7 +112,7 @@ const ServantSelectField: React.FC<ServantSelectFieldProps> = ({
               onChange(selected);
             }
           }}
-          className={`w-full px-2.5 py-1.5 text-xs border rounded-xl font-medium focus:outline-hidden focus:ring-2 focus:ring-[#7A1523] ${
+          className={`w-full min-w-0 px-2.5 py-1.5 text-xs border rounded-xl font-medium focus:outline-hidden focus:ring-2 focus:ring-[#7A1523] ${
             isBackup
               ? 'border-[#EAE0D5] bg-[#FFFDF9] text-[#2C1813]'
               : 'border-[#D4AF37]/50 bg-white text-[#2C1813]'
@@ -114,7 +123,7 @@ const ServantSelectField: React.FC<ServantSelectFieldProps> = ({
           </option>
           <optgroup label="خدام أسرة أولى وثانية ابتدائي">
             {servants.map((s) => (
-              <option key={s.id} value={s.name}>
+              <option key={s.id} value={valueMode === 'id' ? s.id : s.name}>
                 {s.name} ({s.title})
               </option>
             ))}
@@ -136,20 +145,319 @@ const ServantSelectField: React.FC<ServantSelectFieldProps> = ({
               value={value}
               onChange={(e) => onChange(e.target.value)}
               placeholder="اكتب اسم الخادم أو التكليف هنا..."
-              className="w-full px-3 py-1.5 text-xs border border-[#D4AF37] rounded-xl bg-[#FAF6EE] text-[#2C1813] font-medium focus:outline-hidden focus:ring-1 focus:ring-[#7A1523]"
+              className="w-full min-w-0 px-3 py-1.5 text-xs border border-[#D4AF37] rounded-xl bg-[#FAF6EE] text-[#2C1813] font-medium focus:outline-hidden focus:ring-1 focus:ring-[#7A1523]"
               autoFocus
             />
             <button
               type="button"
               onClick={() => {
                 setIsCustom(false);
-                onChange(servants[0]?.name || '');
+                const firstVal = valueMode === 'id' ? servants[0]?.id || '' : servants[0]?.name || '';
+                onChange(firstVal);
               }}
               className="px-2 py-1 text-[10px] text-[#7A1523] hover:underline shrink-0"
             >
               الرجوع للقائمة
             </button>
           </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+function normalizeSectionTitle(title: string): string {
+  return title.trim().replace(/\s+/g, ' ').toLocaleLowerCase('ar');
+}
+
+function resolveServantDisplayName(value: string | undefined, servants: Servant[]): string {
+  const raw = (value || '').trim();
+  if (!raw) return '';
+  const byId = servants.find((s) => s.id === raw);
+  return byId ? byId.name : raw;
+}
+
+interface OptionalSectionsEditorProps {
+  segments: Record<ScheduleSegmentKey, ScheduleSegmentAssignment>;
+  customSections: CustomScheduleSection[];
+  servants: Servant[];
+  onToggleStandard: (key: ScheduleSegmentKey) => void;
+  onRestoreAllStandard: () => void;
+  onUpdateStandardField: (key: ScheduleSegmentKey, field: 'primary' | 'backup', val: string) => void;
+  onAddCustom: (title: string) => void;
+  onToggleCustom: (id: string) => void;
+  onUpdateCustomField: (id: string, field: 'primaryServantId' | 'backupServantId', val: string) => void;
+  onDeleteCustom: (id: string) => void;
+}
+
+const OptionalSectionsEditor: React.FC<OptionalSectionsEditorProps> = ({
+  segments,
+  customSections,
+  servants,
+  onToggleStandard,
+  onRestoreAllStandard,
+  onUpdateStandardField,
+  onAddCustom,
+  onToggleCustom,
+  onUpdateCustomField,
+  onDeleteCustom,
+}) => {
+  const [newSectionName, setNewSectionName] = useState('');
+  const [addSectionError, setAddSectionError] = useState('');
+
+  const activeStandardDefs = SCHEDULE_SEGMENT_DEFINITIONS.filter(
+    (def) => segments?.[def.key]?.enabled
+  );
+  const hiddenStandardDefs = SCHEDULE_SEGMENT_DEFINITIONS.filter(
+    (def) => !segments?.[def.key]?.enabled
+  );
+
+  const handleAdd = () => {
+    const cleaned = newSectionName.trim().replace(/\s+/g, ' ');
+    if (!cleaned) {
+      setAddSectionError('يرجى كتابة اسم الفقرة أولاً.');
+      return;
+    }
+    const normalized = normalizeSectionTitle(cleaned);
+    const existsInStandard = SCHEDULE_SEGMENT_DEFINITIONS.some(
+      (def) =>
+        normalizeSectionTitle(def.label) === normalized ||
+        normalizeSectionTitle(def.modalTitle) === normalized
+    );
+    const existsInCustom = customSections.some(
+      (sec) => normalizeSectionTitle(sec.title) === normalized
+    );
+    if (existsInStandard || existsInCustom) {
+      setAddSectionError('هذه الفقرة موجودة بالفعل في هذا الأسبوع.');
+      return;
+    }
+
+    onAddCustom(cleaned);
+    setNewSectionName('');
+    setAddSectionError('');
+  };
+
+  return (
+    <div className="space-y-3 min-w-0">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-[#EAE0D5]">
+        <h4 className="text-xs font-bold text-[#7A1523]">
+          فقرات اليوم الروحي الاختيارية (الأساسية + المخصصة):
+        </h4>
+        <span className="text-[10px] text-[#8C6B14] font-semibold">
+          يمكنك إخفاء أو استعادة أو إضافة أي فقرة بحرية
+        </span>
+      </div>
+
+      {/* Active Standard + All Custom Sections Grid */}
+      {activeStandardDefs.length > 0 || customSections.length > 0 ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {activeStandardDefs.map((def) => {
+            const seg = segments?.[def.key] || { enabled: true, primary: '', backup: '' };
+            const SegIcon = SEGMENT_ICONS[def.key];
+
+            return (
+              <div
+                key={def.key}
+                className="p-3 rounded-xl border border-[#D4AF37]/70 bg-[#FAF7F2] space-y-2 transition-all min-w-0"
+              >
+                <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#EAE0D5]">
+                  <label className="text-xs font-black text-[#7A1523] flex items-center gap-1.5 min-w-0 cursor-pointer flex-1">
+                    <SegIcon className="w-3.5 h-3.5 text-[#A46714] shrink-0" />
+                    <span className="truncate">{def.label}</span>
+                  </label>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <label className="flex items-center gap-1 cursor-pointer">
+                      <span className="text-[10px] font-bold text-emerald-700">مفعّلة</span>
+                      <input
+                        type="checkbox"
+                        checked={seg.enabled}
+                        onChange={() => onToggleStandard(def.key)}
+                        className="rounded text-[#7A1523] focus:ring-[#7A1523]"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => onToggleStandard(def.key)}
+                      title="إخفاء / إزالة هذه الفقرة من هذا الأسبوع"
+                      aria-label={`إخفاء فقرة ${def.label}`}
+                      className="p-1 rounded-lg text-[#755953] hover:text-red-700 hover:bg-red-50 transition-colors"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                <ServantSelectField
+                  label={`${def.label} (أساسي):`}
+                  value={seg.primary}
+                  onChange={(val) => onUpdateStandardField(def.key, 'primary', val)}
+                  servants={servants}
+                />
+                <ServantSelectField
+                  label={`${def.label} (احتياطي):`}
+                  value={seg.backup || ''}
+                  onChange={(val) => onUpdateStandardField(def.key, 'backup', val)}
+                  servants={servants}
+                  isBackup
+                />
+              </div>
+            );
+          })}
+
+          {customSections.map((sec) => (
+            <div
+              key={sec.id}
+              className={`p-3 rounded-xl border space-y-2 transition-all min-w-0 ${
+                sec.enabled
+                  ? 'bg-[#FAF7F2] border-[#D4AF37]/70'
+                  : 'bg-slate-50 border-slate-200 opacity-85'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#EAE0D5]">
+                <label className="text-xs font-black text-[#7A1523] flex items-center gap-1.5 min-w-0 cursor-pointer flex-1">
+                  <Sparkles className="w-3.5 h-3.5 text-[#A46714] shrink-0" />
+                  <span className="truncate">{sec.title}</span>
+                </label>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <label className="flex items-center gap-1 cursor-pointer">
+                    <span
+                      className={`text-[10px] font-bold ${
+                        sec.enabled ? 'text-emerald-700' : 'text-slate-500'
+                      }`}
+                    >
+                      {sec.enabled ? 'مفعّلة' : 'غير مفعّلة'}
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={sec.enabled}
+                      onChange={() => onToggleCustom(sec.id)}
+                      className="rounded text-[#7A1523] focus:ring-[#7A1523]"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => onDeleteCustom(sec.id)}
+                    title="حذف هذه الفقرة من هذا الأسبوع"
+                    aria-label={`حذف فقرة ${sec.title}`}
+                    className="p-1 rounded-lg text-red-600 hover:text-red-800 hover:bg-red-50 transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              {sec.enabled ? (
+                <>
+                  <ServantSelectField
+                    label={`${sec.title} (أساسي):`}
+                    value={sec.primaryServantId || ''}
+                    onChange={(val) => onUpdateCustomField(sec.id, 'primaryServantId', val)}
+                    servants={servants}
+                    valueMode="id"
+                  />
+                  <ServantSelectField
+                    label={`${sec.title} (احتياطي):`}
+                    value={sec.backupServantId || ''}
+                    onChange={(val) => onUpdateCustomField(sec.id, 'backupServantId', val)}
+                    servants={servants}
+                    isBackup
+                    valueMode="id"
+                  />
+                </>
+              ) : (
+                <p className="text-[11px] text-slate-500 py-3 text-center">
+                  تم تعطيل هذه الفقرة لهذا الأسبوع ولن تظهر في الجدول
+                </p>
+              )}
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 text-center">
+          لا توجد فقرات مفعّلة لهذا الأسبوع حالياً. يمكنك استعادة الفقرات الأساسية أو إضافة فقرة جديدة بالأسفل.
+        </div>
+      )}
+
+      {/* Restore Hidden Standard Sections Bar */}
+      {hiddenStandardDefs.length > 0 && (
+        <div className="p-3 rounded-xl bg-[#FAF7F2] border border-[#EAE0D5] space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            <span className="font-bold text-[#614943]">
+              فقرات أساسية مخفية من هذا الأسبوع (اضغط لإعادتها):
+            </span>
+            {hiddenStandardDefs.length > 1 && (
+              <button
+                type="button"
+                onClick={onRestoreAllStandard}
+                className="text-[11px] font-bold text-[#7A1523] hover:underline inline-flex items-center gap-1"
+              >
+                <RotateCcw className="w-3 h-3" />
+                استعادة الكل
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {hiddenStandardDefs.map((def) => {
+              const SegIcon = SEGMENT_ICONS[def.key];
+              return (
+                <button
+                  key={def.key}
+                  type="button"
+                  onClick={() => onToggleStandard(def.key)}
+                  className="px-2.5 py-1.5 rounded-lg bg-white border border-[#EADBCE] hover:border-[#D4AF37] hover:bg-[#FAF6EE] text-[#7A1523] text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors shadow-2xs"
+                >
+                  <Plus className="w-3 h-3 text-[#A46714]" />
+                  <SegIcon className="w-3 h-3 text-[#A46714]" />
+                  <span>إعادة {def.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Add New Custom Section by Name Only */}
+      <div className="p-3.5 rounded-2xl bg-[#FAF6EE] border border-dashed border-[#D4AF37] space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-1">
+          <label className="text-xs font-black text-[#7A1523] flex items-center gap-1.5">
+            <Plus className="w-3.5 h-3.5 text-[#A46714]" />
+            إضافة فقرة جديدة
+          </label>
+          <span className="text-[10px] text-[#8C6B14] font-medium">
+            اكتب اسم الفقرة فقط (مثال: ترنيمة، مسابقة، تمثيلية...)
+          </span>
+        </div>
+
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+          <input
+            type="text"
+            value={newSectionName}
+            onChange={(e) => {
+              setNewSectionName(e.target.value);
+              if (addSectionError) setAddSectionError('');
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                handleAdd();
+              }
+            }}
+            placeholder="اكتب اسم الفقرة فقط..."
+            maxLength={120}
+            className="flex-1 min-w-0 px-3 py-2 text-xs border border-[#EAE0D5] rounded-xl bg-white text-[#2C1813] focus:outline-hidden focus:ring-2 focus:ring-[#7A1523]"
+          />
+          <button
+            type="button"
+            onClick={handleAdd}
+            className="min-h-[38px] px-4 py-2 bg-[#7A1523] hover:bg-[#620F1B] text-white rounded-xl text-xs font-bold transition-colors inline-flex items-center justify-center gap-1.5 shrink-0 shadow-2xs"
+          >
+            <Plus className="w-3.5 h-3.5 text-[#F5C542]" />
+            <span>إضافة فقرة</span>
+          </button>
+        </div>
+
+        {addSectionError && (
+          <p className="text-[11px] font-bold text-red-700">{addSectionError}</p>
         )}
       </div>
     </div>
@@ -222,8 +530,9 @@ export const MonthlyScheduleTab: React.FC = () => {
   // Active task details modal
   const [selectedTaskDetail, setSelectedTaskDetail] = useState<{
     week: WeeklyScheduleItem;
-    mode: 'lesson_first' | 'lesson_second' | 'segment';
+    mode: 'lesson_first' | 'lesson_second' | 'segment' | 'custom_segment';
     segmentKey?: ScheduleSegmentKey;
+    customSectionId?: string;
     taskTitle: string;
     icon: React.ComponentType<{ className?: string }>;
     primaryName: string;
@@ -250,6 +559,7 @@ export const MonthlyScheduleTab: React.FC = () => {
       lessonTeacherSecond: second,
       lessonTeacherSecondBackup: servants[3]?.name || '',
       segments: createDefaultSegments(servants),
+      customSections: [],
       notes: '',
     };
   };
@@ -265,6 +575,9 @@ export const MonthlyScheduleTab: React.FC = () => {
       firstPrimaryVerse: week.firstPrimaryVerse ?? week.memoryVerse ?? week.bibleVerse ?? '',
       secondPrimaryLessonTopic: week.secondPrimaryLessonTopic ?? week.lessonTopic ?? week.weekTheme ?? '',
       secondPrimaryVerse: week.secondPrimaryVerse ?? week.memoryVerse ?? week.bibleVerse ?? '',
+      customSections: Array.isArray(week.customSections)
+        ? week.customSections.map((sec) => ({ ...sec }))
+        : [],
     });
   };
 
@@ -309,6 +622,7 @@ export const MonthlyScheduleTab: React.FC = () => {
       weekTheme: buildLegacyWeekTheme(firstTopic, secondTopic),
       bibleVerse: buildLegacyBibleVerse(firstVerse, secondVerse),
       lessonTeacher: combinedTeacher,
+      customSections: Array.isArray(editingWeek.customSections) ? editingWeek.customSections : [],
     };
 
     updateWeeklySchedule(activeSchedule.id, editingWeek.id, updated);
@@ -343,25 +657,28 @@ export const MonthlyScheduleTab: React.FC = () => {
       weekTheme: buildLegacyWeekTheme(firstTopic, secondTopic),
       bibleVerse: buildLegacyBibleVerse(firstVerse, secondVerse),
       lessonTeacher: combinedTeacher,
+      customSections: Array.isArray(newWeekData.customSections) ? newWeekData.customSections : [],
     };
 
     addWeeklyScheduleItem(activeSchedule?.id || 'sch-current', payload);
     setIsAddingNewWeek(false);
   };
 
-  const findServant = (name?: string) => {
-    if (!name) return null;
+  const findServant = (nameOrId?: string) => {
+    if (!nameOrId) return null;
+    const trimmed = nameOrId.trim();
     return servants.find(
       (s) =>
-        s.name.trim().toLowerCase() === name.trim().toLowerCase() ||
-        name.includes(s.name) ||
-        s.name.includes(name)
+        s.id === trimmed ||
+        s.name.trim().toLowerCase() === trimmed.toLowerCase() ||
+        trimmed.includes(s.name) ||
+        s.name.includes(trimmed)
     );
   };
 
   const handleSwapPrimaryAndBackup = () => {
     if (!selectedTaskDetail || !activeSchedule) return;
-    const { week, mode, segmentKey, primaryName, backupName } = selectedTaskDetail;
+    const { week, mode, segmentKey, customSectionId, primaryName, backupName } = selectedTaskDetail;
     if (!backupName) return;
 
     let updatedWeek: WeeklyScheduleItem = { ...week };
@@ -385,6 +702,19 @@ export const MonthlyScheduleTab: React.FC = () => {
             backup: primaryName,
           },
         },
+      };
+    } else if (mode === 'custom_segment' && customSectionId && Array.isArray(week.customSections)) {
+      updatedWeek = {
+        ...week,
+        customSections: week.customSections.map((sec) =>
+          sec.id === customSectionId
+            ? {
+                ...sec,
+                primaryServantId: sec.backupServantId,
+                backupServantId: sec.primaryServantId,
+              }
+            : sec
+        ),
       };
     }
 
@@ -418,6 +748,20 @@ export const MonthlyScheduleTab: React.FC = () => {
     });
   };
 
+  const restoreAllEditStandardSegments = () => {
+    if (!editingWeek) return;
+    const updatedSegments = { ...editingWeek.segments };
+    for (const def of SCHEDULE_SEGMENT_DEFINITIONS) {
+      const current = updatedSegments[def.key] || { enabled: false, primary: '', backup: '' };
+      updatedSegments[def.key] = {
+        ...current,
+        enabled: true,
+        primary: current.primary || servants[0]?.name || '',
+      };
+    }
+    setEditingWeek({ ...editingWeek, segments: updatedSegments });
+  };
+
   const updateEditSegmentField = (key: ScheduleSegmentKey, field: 'primary' | 'backup', val: string) => {
     if (!editingWeek) return;
     const current = editingWeek.segments?.[key] || { enabled: true, primary: '', backup: '' };
@@ -430,6 +774,53 @@ export const MonthlyScheduleTab: React.FC = () => {
           [field]: val,
         },
       },
+    });
+  };
+
+  const addEditCustomSection = (title: string) => {
+    if (!editingWeek) return;
+    const newSec: CustomScheduleSection = {
+      id: `csec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      title,
+      enabled: true,
+      primaryServantId: '',
+      backupServantId: '',
+    };
+    setEditingWeek({
+      ...editingWeek,
+      customSections: [...(editingWeek.customSections || []), newSec],
+    });
+  };
+
+  const toggleEditCustomSection = (id: string) => {
+    if (!editingWeek) return;
+    setEditingWeek({
+      ...editingWeek,
+      customSections: (editingWeek.customSections || []).map((sec) =>
+        sec.id === id ? { ...sec, enabled: !sec.enabled } : sec
+      ),
+    });
+  };
+
+  const updateEditCustomSectionField = (
+    id: string,
+    field: 'primaryServantId' | 'backupServantId',
+    val: string
+  ) => {
+    if (!editingWeek) return;
+    setEditingWeek({
+      ...editingWeek,
+      customSections: (editingWeek.customSections || []).map((sec) =>
+        sec.id === id ? { ...sec, [field]: val } : sec
+      ),
+    });
+  };
+
+  const deleteEditCustomSection = (id: string) => {
+    if (!editingWeek) return;
+    setEditingWeek({
+      ...editingWeek,
+      customSections: (editingWeek.customSections || []).filter((sec) => sec.id !== id),
     });
   };
 
@@ -448,6 +839,19 @@ export const MonthlyScheduleTab: React.FC = () => {
     });
   };
 
+  const restoreAllNewStandardSegments = () => {
+    const updatedSegments = { ...newWeekData.segments };
+    for (const def of SCHEDULE_SEGMENT_DEFINITIONS) {
+      const current = updatedSegments[def.key] || { enabled: false, primary: '', backup: '' };
+      updatedSegments[def.key] = {
+        ...current,
+        enabled: true,
+        primary: current.primary || servants[0]?.name || '',
+      };
+    }
+    setNewWeekData({ ...newWeekData, segments: updatedSegments });
+  };
+
   const updateNewSegmentField = (key: ScheduleSegmentKey, field: 'primary' | 'backup', val: string) => {
     setNewWeekData({
       ...newWeekData,
@@ -458,6 +862,49 @@ export const MonthlyScheduleTab: React.FC = () => {
           [field]: val,
         },
       },
+    });
+  };
+
+  const addNewCustomSection = (title: string) => {
+    const newSec: CustomScheduleSection = {
+      id: `csec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      title,
+      enabled: true,
+      primaryServantId: '',
+      backupServantId: '',
+    };
+    setNewWeekData({
+      ...newWeekData,
+      customSections: [...(newWeekData.customSections || []), newSec],
+    });
+  };
+
+  const toggleNewCustomSection = (id: string) => {
+    setNewWeekData({
+      ...newWeekData,
+      customSections: (newWeekData.customSections || []).map((sec) =>
+        sec.id === id ? { ...sec, enabled: !sec.enabled } : sec
+      ),
+    });
+  };
+
+  const updateNewCustomSectionField = (
+    id: string,
+    field: 'primaryServantId' | 'backupServantId',
+    val: string
+  ) => {
+    setNewWeekData({
+      ...newWeekData,
+      customSections: (newWeekData.customSections || []).map((sec) =>
+        sec.id === id ? { ...sec, [field]: val } : sec
+      ),
+    });
+  };
+
+  const deleteNewCustomSection = (id: string) => {
+    setNewWeekData({
+      ...newWeekData,
+      customSections: (newWeekData.customSections || []).filter((sec) => sec.id !== id),
     });
   };
 
@@ -637,6 +1084,13 @@ export const MonthlyScheduleTab: React.FC = () => {
                     const enabledSegments = SCHEDULE_SEGMENT_DEFINITIONS.filter(
                       (def) => week.segments?.[def.key]?.enabled
                     );
+                    const allCustomSections = Array.isArray(week.customSections)
+                      ? week.customSections
+                      : [];
+                    const enabledCustomSections = allCustomSections.filter((sec) => sec.enabled);
+                    const totalEnabledCount = enabledSegments.length + enabledCustomSections.length;
+                    const totalDefinedCount =
+                      SCHEDULE_SEGMENT_DEFINITIONS.length + allCustomSections.length;
                     const firstTopic = getFirstPrimaryTopic(week);
                     const firstVerse = getFirstPrimaryVerse(week);
                     const secondTopic = getSecondPrimaryTopic(week);
@@ -844,16 +1298,16 @@ export const MonthlyScheduleTab: React.FC = () => {
                           </div>
                         </div>
 
-                        {/* Optional 7 Program Segments */}
+                        {/* Optional Program Segments (Standard + Custom) */}
                         <div className="space-y-2">
-                          <div className="flex items-center justify-between text-[11px]">
+                          <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]">
                             <span className="font-bold text-[#7A1523]">
-                              فقرات اليوم الروحي المفعّلة لهذا الأسبوع ({enabledSegments.length} من 7 فقرات):
+                              فقرات اليوم الروحي المفعّلة لهذا الأسبوع ({totalEnabledCount} من {totalDefinedCount} فقرات):
                             </span>
                             <span className="text-[#755953]">كل فقرة اختيارية حسب ترتيب اليوم</span>
                           </div>
 
-                          {enabledSegments.length > 0 ? (
+                          {totalEnabledCount > 0 ? (
                             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 text-xs">
                               {enabledSegments.map((def) => {
                                 const seg = week.segments[def.key];
@@ -873,10 +1327,10 @@ export const MonthlyScheduleTab: React.FC = () => {
                                         backupName: seg.backup,
                                       })
                                     }
-                                    className="p-2.5 rounded-xl bg-[#FAF7F2] border border-[#EAE0D5] hover:border-[#D4AF37] hover:bg-[#FFFDF9] transition-all text-right cursor-pointer group flex flex-col justify-between shadow-2xs hover:shadow-xs"
+                                    className="p-2.5 rounded-xl bg-[#FAF7F2] border border-[#EAE0D5] hover:border-[#D4AF37] hover:bg-[#FFFDF9] transition-all text-right cursor-pointer group flex flex-col justify-between shadow-2xs hover:shadow-xs min-w-0"
                                   >
-                                    <div>
-                                      <span className="text-[#755953] block text-[11px] mb-1 font-bold flex items-center gap-1">
+                                    <div className="min-w-0">
+                                      <span className="text-[#755953] block text-[11px] mb-1 font-bold flex items-center gap-1 min-w-0">
                                         <SegIcon className="w-3.5 h-3.5 text-[#A46714] shrink-0" />
                                         <span className="truncate">{def.label}:</span>
                                       </span>
@@ -884,10 +1338,55 @@ export const MonthlyScheduleTab: React.FC = () => {
                                         {seg.primary || 'غير محدد'}
                                       </span>
                                     </div>
-                                    <div className="mt-1.5 pt-1 border-t border-[#EAE0D5]/70 flex items-center justify-between text-[9px]">
+                                    <div className="mt-1.5 pt-1 border-t border-[#EAE0D5]/70 flex items-center justify-between text-[9px] min-w-0">
                                       <span className="text-[#8C6B14] font-medium truncate flex items-center gap-0.5">
                                         <ShieldCheck className="w-2.5 h-2.5 text-[#A46714] shrink-0" />
-                                        <span>احتياطي: {seg.backup || 'غير محدد'}</span>
+                                        <span className="truncate">احتياطي: {seg.backup || 'غير محدد'}</span>
+                                      </span>
+                                    </div>
+                                  </button>
+                                );
+                              })}
+
+                              {enabledCustomSections.map((sec) => {
+                                const primaryDisplay = resolveServantDisplayName(
+                                  sec.primaryServantId,
+                                  servants
+                                );
+                                const backupDisplay = resolveServantDisplayName(
+                                  sec.backupServantId,
+                                  servants
+                                );
+                                return (
+                                  <button
+                                    key={sec.id}
+                                    type="button"
+                                    onClick={() =>
+                                      setSelectedTaskDetail({
+                                        week,
+                                        mode: 'custom_segment',
+                                        customSectionId: sec.id,
+                                        taskTitle: sec.title,
+                                        icon: Sparkles,
+                                        primaryName: primaryDisplay || 'غير محدد',
+                                        backupName: backupDisplay,
+                                      })
+                                    }
+                                    className="p-2.5 rounded-xl bg-[#FAF7F2] border border-[#EAE0D5] hover:border-[#D4AF37] hover:bg-[#FFFDF9] transition-all text-right cursor-pointer group flex flex-col justify-between shadow-2xs hover:shadow-xs min-w-0"
+                                  >
+                                    <div className="min-w-0">
+                                      <span className="text-[#755953] block text-[11px] mb-1 font-bold flex items-center gap-1 min-w-0">
+                                        <Sparkles className="w-3.5 h-3.5 text-[#A46714] shrink-0" />
+                                        <span className="truncate">{sec.title}:</span>
+                                      </span>
+                                      <span className="font-bold text-[#2C1813] block truncate text-xs">
+                                        {primaryDisplay || 'غير محدد'}
+                                      </span>
+                                    </div>
+                                    <div className="mt-1.5 pt-1 border-t border-[#EAE0D5]/70 flex items-center justify-between text-[9px] min-w-0">
+                                      <span className="text-[#8C6B14] font-medium truncate flex items-center gap-0.5">
+                                        <ShieldCheck className="w-2.5 h-2.5 text-[#A46714] shrink-0" />
+                                        <span className="truncate">احتياطي: {backupDisplay || 'غير محدد'}</span>
                                       </span>
                                     </div>
                                   </button>
@@ -896,7 +1395,7 @@ export const MonthlyScheduleTab: React.FC = () => {
                             </div>
                           ) : (
                             <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 text-center">
-                              لم يتم تفعيل فقرات إضافية لهذا الأسبوع (جميع الفقرات السبع اختيارية).
+                              لم يتم تفعيل فقرات إضافية لهذا الأسبوع (جميع الفقرات اختيارية).
                             </div>
                           )}
                         </div>
@@ -1171,9 +1670,9 @@ export const MonthlyScheduleTab: React.FC = () => {
                 className="w-full max-w-[calc(100vw-24px)] sm:max-w-4xl mx-auto bg-white rounded-3xl shadow-2xl border border-[#EAE0D5] overflow-hidden overflow-x-hidden flex flex-col max-h-[92vh]"
                 onClick={(e) => e.stopPropagation()}
               >
-                <div className="px-6 py-4 border-b border-[#EAE0D5] flex items-center justify-between bg-[#FAF6EE]">
-                  <div>
-                    <h3 className="text-base font-bold text-[#7A1523]">
+                <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-[#EAE0D5] flex items-center justify-between gap-2 bg-[#FAF6EE]">
+                  <div className="min-w-0">
+                    <h3 className="text-sm sm:text-base font-bold text-[#7A1523]">
                       تعديل تكليفات وفقرات الأسبوع ({editingWeek.date})
                     </h3>
                     <p className="text-[11px] text-[#755953]">
@@ -1182,13 +1681,13 @@ export const MonthlyScheduleTab: React.FC = () => {
                   </div>
                   <button
                     onClick={() => setEditingWeek(null)}
-                    className="p-1.5 text-[#755953] hover:text-[#2C1813] rounded-lg"
+                    className="p-1.5 text-[#755953] hover:text-[#2C1813] rounded-lg shrink-0"
                   >
                     <X className="w-5 h-5" />
                   </button>
                 </div>
 
-                <form onSubmit={handleSaveWeekEdit} className="p-6 space-y-4 overflow-y-auto text-right">
+                <form onSubmit={handleSaveWeekEdit} className="p-4 sm:p-6 space-y-4 overflow-y-auto text-right">
                   {/* Date Picker */}
                   <div>
                     <label className="block text-xs font-bold text-[#2C1813] mb-1">
@@ -1327,83 +1826,19 @@ export const MonthlyScheduleTab: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Optional 7 Program Segments */}
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between pb-1 border-b border-[#EAE0D5]">
-                      <h4 className="text-xs font-bold text-[#7A1523]">
-                        فقرات اليوم الروحي الاختيارية (اختر الفقرات المطلوبة وحدد الخادم الأساسي والاحتياطي):
-                      </h4>
-                      <span className="text-[10px] text-[#8C6B14] font-semibold">
-                        يمكن إلغاء تفعيل أي فقرة لا توجد في هذا الأسبوع
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                      {SCHEDULE_SEGMENT_DEFINITIONS.map((def) => {
-                        const seg = editingWeek.segments?.[def.key] || {
-                          enabled: false,
-                          primary: '',
-                          backup: '',
-                        };
-                        const SegIcon = SEGMENT_ICONS[def.key];
-
-                        return (
-                          <div
-                            key={def.key}
-                            className={`p-3 rounded-xl border space-y-2 transition-all ${
-                              seg.enabled
-                                ? 'bg-[#FAF7F2] border-[#D4AF37]/70'
-                                : 'bg-slate-50 border-slate-200 opacity-80'
-                            }`}
-                          >
-                            <label className="flex items-center justify-between gap-2 cursor-pointer pb-1.5 border-b border-[#EAE0D5]">
-                              <span className="text-xs font-black text-[#7A1523] flex items-center gap-1.5">
-                                <SegIcon className="w-3.5 h-3.5 text-[#A46714]" />
-                                <span>{def.label}</span>
-                              </span>
-                              <div className="flex items-center gap-1.5">
-                                <span
-                                  className={`text-[10px] font-bold ${
-                                    seg.enabled ? 'text-emerald-700' : 'text-slate-500'
-                                  }`}
-                                >
-                                  {seg.enabled ? 'مفعّلة' : 'غير مفعّلة'}
-                                </span>
-                                <input
-                                  type="checkbox"
-                                  checked={seg.enabled}
-                                  onChange={() => toggleEditSegment(def.key)}
-                                  className="rounded text-[#7A1523] focus:ring-[#7A1523]"
-                                />
-                              </div>
-                            </label>
-
-                            {seg.enabled ? (
-                              <>
-                                <ServantSelectField
-                                  label={`${def.label} (أساسي):`}
-                                  value={seg.primary}
-                                  onChange={(val) => updateEditSegmentField(def.key, 'primary', val)}
-                                  servants={servants}
-                                />
-                                <ServantSelectField
-                                  label={`${def.label} (احتياطي):`}
-                                  value={seg.backup || ''}
-                                  onChange={(val) => updateEditSegmentField(def.key, 'backup', val)}
-                                  servants={servants}
-                                  isBackup
-                                />
-                              </>
-                            ) : (
-                              <p className="text-[11px] text-slate-500 py-3 text-center">
-                                تم استبعاد هذه الفقرة لهذا الأسبوع (اختيارية ولن تظهر في الجدول)
-                              </p>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
+                  {/* Optional Program Segments (Standard + Custom) */}
+                  <OptionalSectionsEditor
+                    segments={editingWeek.segments}
+                    customSections={editingWeek.customSections || []}
+                    servants={servants}
+                    onToggleStandard={toggleEditSegment}
+                    onRestoreAllStandard={restoreAllEditStandardSegments}
+                    onUpdateStandardField={updateEditSegmentField}
+                    onAddCustom={addEditCustomSection}
+                    onToggleCustom={toggleEditCustomSection}
+                    onUpdateCustomField={updateEditCustomSectionField}
+                    onDeleteCustom={deleteEditCustomSection}
+                  />
 
                   <div>
                     <label className="block text-xs font-bold text-[#2C1813] mb-1">
@@ -1445,9 +1880,9 @@ export const MonthlyScheduleTab: React.FC = () => {
                 className="w-full max-w-[calc(100vw-24px)] sm:max-w-4xl mx-auto bg-white rounded-3xl shadow-2xl border border-[#EAE0D5] overflow-hidden overflow-x-hidden flex flex-col max-h-[92vh]"
                 onClick={(e) => e.stopPropagation()}
               >
-                <div className="px-6 py-4 border-b border-[#EAE0D5] flex items-center justify-between bg-[#FAF6EE]">
-                  <div>
-                    <h3 className="text-base font-bold text-[#7A1523]">
+                <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-[#EAE0D5] flex items-center justify-between gap-2 bg-[#FAF6EE]">
+                  <div className="min-w-0">
+                    <h3 className="text-sm sm:text-base font-bold text-[#7A1523]">
                       إضافة أسبوع جديد لجدول ({activeSchedule?.monthName || formatArabicMonthLabel(newWeekData.isoDate)})
                     </h3>
                     <p className="text-[11px] text-[#755953]">
@@ -1456,13 +1891,13 @@ export const MonthlyScheduleTab: React.FC = () => {
                   </div>
                   <button
                     onClick={() => setIsAddingNewWeek(false)}
-                    className="p-1.5 text-[#755953] hover:text-[#2C1813] rounded-lg"
+                    className="p-1.5 text-[#755953] hover:text-[#2C1813] rounded-lg shrink-0"
                   >
                     <X className="w-5 h-5" />
                   </button>
                 </div>
 
-                <form onSubmit={handleAddNewWeek} className="p-6 space-y-4 overflow-y-auto text-right">
+                <form onSubmit={handleAddNewWeek} className="p-4 sm:p-6 space-y-4 overflow-y-auto text-right">
                   <div>
                     <label className="block text-xs font-bold text-[#2C1813] mb-1">
                       تاريخ اليوم بالتقويم (يُحذف تلقائياً بعد انتهائه):
@@ -1601,79 +2036,19 @@ export const MonthlyScheduleTab: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Optional 7 Program Segments */}
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between pb-1 border-b border-[#EAE0D5]">
-                      <h4 className="text-xs font-bold text-[#7A1523]">
-                        فقرات اليوم الروحي الاختيارية (فعّل ما تحتاجه لهذا الأسبوع فقط):
-                      </h4>
-                      <span className="text-[10px] text-[#8C6B14] font-semibold">
-                        جميع الفقرات اختيارية (مش أساسية)
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                      {SCHEDULE_SEGMENT_DEFINITIONS.map((def) => {
-                        const seg = newWeekData.segments[def.key];
-                        const SegIcon = SEGMENT_ICONS[def.key];
-
-                        return (
-                          <div
-                            key={def.key}
-                            className={`p-3 rounded-xl border space-y-2 transition-all ${
-                              seg.enabled
-                                ? 'bg-[#FAF7F2] border-[#D4AF37]/70'
-                                : 'bg-slate-50 border-slate-200 opacity-80'
-                            }`}
-                          >
-                            <label className="flex items-center justify-between gap-2 cursor-pointer pb-1.5 border-b border-[#EAE0D5]">
-                              <span className="text-xs font-black text-[#7A1523] flex items-center gap-1.5">
-                                <SegIcon className="w-3.5 h-3.5 text-[#A46714]" />
-                                <span>{def.label}</span>
-                              </span>
-                              <div className="flex items-center gap-1.5">
-                                <span
-                                  className={`text-[10px] font-bold ${
-                                    seg.enabled ? 'text-emerald-700' : 'text-slate-500'
-                                  }`}
-                                >
-                                  {seg.enabled ? 'مفعّلة' : 'غير مفعّلة'}
-                                </span>
-                                <input
-                                  type="checkbox"
-                                  checked={seg.enabled}
-                                  onChange={() => toggleNewSegment(def.key)}
-                                  className="rounded text-[#7A1523] focus:ring-[#7A1523]"
-                                />
-                              </div>
-                            </label>
-
-                            {seg.enabled ? (
-                              <>
-                                <ServantSelectField
-                                  label={`${def.label} (أساسي):`}
-                                  value={seg.primary}
-                                  onChange={(val) => updateNewSegmentField(def.key, 'primary', val)}
-                                  servants={servants}
-                                />
-                                <ServantSelectField
-                                  label={`${def.label} (احتياطي):`}
-                                  value={seg.backup || ''}
-                                  onChange={(val) => updateNewSegmentField(def.key, 'backup', val)}
-                                  servants={servants}
-                                  isBackup
-                                />
-                              </>
-                            ) : (
-                              <p className="text-[11px] text-slate-500 py-3 text-center">
-                                تم استبعاد هذه الفقرة لهذا الأسبوع (اختيارية ولن تظهر في الجدول)
-                              </p>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
+                  {/* Optional Program Segments (Standard + Custom) */}
+                  <OptionalSectionsEditor
+                    segments={newWeekData.segments}
+                    customSections={newWeekData.customSections || []}
+                    servants={servants}
+                    onToggleStandard={toggleNewSegment}
+                    onRestoreAllStandard={restoreAllNewStandardSegments}
+                    onUpdateStandardField={updateNewSegmentField}
+                    onAddCustom={addNewCustomSection}
+                    onToggleCustom={toggleNewCustomSection}
+                    onUpdateCustomField={updateNewCustomSectionField}
+                    onDeleteCustom={deleteNewCustomSection}
+                  />
 
                   <div>
                     <label className="block text-xs font-bold text-[#2C1813] mb-1">
